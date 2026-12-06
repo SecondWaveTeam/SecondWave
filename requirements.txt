@@ -1,0 +1,4 @@
+yandex-music
+python-dotenv
+requests
+pytest
