@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -44,6 +45,15 @@ def sanitize_url(url: str) -> str:
     if not parsed.scheme or not parsed.netloc:
         return "<redacted-url>"
     return f"{parsed.scheme}://{parsed.netloc}/<redacted>"
+
+
+_URL_RE = re.compile(r"https?://[^\s'\"<>]+")
+
+
+def sanitize_error_message(exc: BaseException) -> str:
+    """Redact any URLs embedded in exception messages (e.g. requests.HTTPError)."""
+    raw = str(exc)
+    return _URL_RE.sub(lambda m: sanitize_url(m.group(0)), raw)
 
 
 def _init_client(env_file: Path | None = None) -> Any:
@@ -243,7 +253,9 @@ def cmd_simulate_isolated(args: argparse.Namespace) -> int:
                 resp.raise_for_status()
                 summary["bytes_downloaded"] += len(resp.content)
         except Exception as exc:
-            summary["errors"].append({"track_id": tid, "error": str(exc)})
+            summary["errors"].append(
+                {"track_id": tid, "error": sanitize_error_message(exc)}
+            )
 
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if not summary["errors"] else 1
@@ -397,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except Exception as exc:
-        print(f"Ошибка: {exc}", file=sys.stderr)
+        print(f"Ошибка: {sanitize_error_message(exc)}", file=sys.stderr)
         return 1
 
 

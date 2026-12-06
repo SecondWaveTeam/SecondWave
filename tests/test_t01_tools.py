@@ -15,6 +15,7 @@ from scripts.get_yandex_token import extract_token, upsert_env_var
 from spikes.isolation import (
     compare_track_lists,
     format_comparison_markdown,
+    sanitize_error_message,
     sanitize_url,
 )
 
@@ -78,6 +79,20 @@ class TestUpsertEnvVar:
             "FOO=bar\nYANDEX_MUSIC_TOKEN=tok_2\n"
         )
 
+    def test_deduplicates_existing_keys_and_sets_0600_mode(self, tmp_path: Path) -> None:
+        env_file = tmp_path / ".env"
+        env_file.write_text(
+            "YANDEX_MUSIC_TOKEN=old_1\n"
+            "OTHER=keep\n"
+            "YANDEX_MUSIC_TOKEN=old_2\n",
+            encoding="utf-8",
+        )
+        upsert_env_var(env_file, "YANDEX_MUSIC_TOKEN", "fresh_token")
+        assert env_file.read_text(encoding="utf-8") == (
+            "YANDEX_MUSIC_TOKEN=fresh_token\nOTHER=keep\n"
+        )
+        assert (env_file.stat().st_mode & 0o777) == 0o600
+
 
 class TestCompareSnapshots:
     def test_identical_lists(self) -> None:
@@ -133,3 +148,11 @@ class TestSanitizeUrl:
     def test_redacts_path_and_query_preserving_host(self) -> None:
         signed = "https://s123vla.storage.yandex.net/get-mp3/secret_sign/12345?token=abc"
         assert sanitize_url(signed) == "https://s123vla.storage.yandex.net/<redacted>"
+
+    def test_redacts_signed_url_inside_exception_message(self) -> None:
+        signed = "https://s123vla.storage.yandex.net/get-mp3/secret_sign/12345?token=abc"
+        exc = RuntimeError(f"403 Client Error: Forbidden for url: {signed}")
+        sanitized = sanitize_error_message(exc)
+        assert "secret_sign" not in sanitized
+        assert "token=abc" not in sanitized
+        assert "https://s123vla.storage.yandex.net/<redacted>" in sanitized

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import os
 import sys
 import webbrowser
 from pathlib import Path
@@ -56,9 +57,11 @@ def upsert_env_var(env_path: Path, key: str, value: str) -> None:
     result_lines: list[str] = []
     for line in lines:
         stripped = line.lstrip()
-        if not updated and not stripped.startswith("#") and stripped.startswith(target_prefix):
-            result_lines.append(new_line)
-            updated = True
+        if not stripped.startswith("#") and stripped.startswith(target_prefix):
+            if not updated:
+                result_lines.append(new_line)
+                updated = True
+            # Drop any duplicate occurrences of the same key
         else:
             result_lines.append(line)
 
@@ -67,6 +70,7 @@ def upsert_env_var(env_path: Path, key: str, value: str) -> None:
 
     env_path.parent.mkdir(parents=True, exist_ok=True)
     env_path.write_text("\n".join(result_lines) + "\n", encoding="utf-8")
+    os.chmod(env_path, 0o600)
 
 
 def verify_token(token: str) -> dict[str, object]:
