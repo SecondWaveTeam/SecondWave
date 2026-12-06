@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T-01 spike CLI: verify Yandex Music access, audio URLs, TTL/CORS, and wave isolation."""
+"""T-01 spike CLI: verify Yandex Music playback isolation without play_audio/feedback."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import json
 import os
 import re
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -95,32 +94,6 @@ def _fetch_direct_audio_url(client: Any, track_id: str) -> str:
     return str(direct_link)
 
 
-def _probe_audio_url(url: str, origin: str = "http://localhost:8000") -> dict[str, Any]:
-    """Inspect HTTP status and CORS/range headers via HEAD and GET Range requests."""
-    import requests
-
-    headers = {"Origin": origin}
-    head_resp = requests.head(url, headers=headers, timeout=15, allow_redirects=True)
-    range_resp = requests.get(
-        url,
-        headers={**headers, "Range": "bytes=0-1023"},
-        timeout=15,
-        allow_redirects=True,
-    )
-    return {
-        "url_host": sanitize_url(url),
-        "head_status": head_resp.status_code,
-        "head_cors_origin": head_resp.headers.get("Access-Control-Allow-Origin"),
-        "head_content_type": head_resp.headers.get("Content-Type"),
-        "head_accept_ranges": head_resp.headers.get("Accept-Ranges"),
-        "range_status": range_resp.status_code,
-        "range_cors_origin": range_resp.headers.get("Access-Control-Allow-Origin"),
-        "range_content_type": range_resp.headers.get("Content-Type"),
-        "range_accept_ranges": range_resp.headers.get("Accept-Ranges"),
-        "range_bytes_received": len(range_resp.content),
-    }
-
-
 def cmd_check_access(args: argparse.Namespace) -> int:
     client = _init_client(args.env_file)
     account = getattr(client.me, "account", None)
@@ -133,37 +106,6 @@ def cmd_check_access(args: argparse.Namespace) -> int:
         "region": getattr(account, "region", None),
     }
     print(json.dumps(status, ensure_ascii=False, indent=2))
-    return 0
-
-
-def cmd_check_audio(args: argparse.Namespace) -> int:
-    client = _init_client(args.env_file)
-    track_id = args.track_id
-    if not track_id:
-        station_tracks = client.rotor_station_tracks(DEFAULT_STATION)
-        sequence = getattr(station_tracks, "sequence", None) or []
-        if not sequence:
-            raise RuntimeError(f"Станция {DEFAULT_STATION} вернула пустую выдачу.")
-        track_id = str(sequence[0].track.id)
-
-    direct_url = _fetch_direct_audio_url(client, track_id)
-    initial_probe = _probe_audio_url(direct_url, origin=args.origin)
-    result: dict[str, Any] = {
-        "track_id": track_id,
-        "origin_tested": args.origin,
-        "initial": initial_probe,
-    }
-
-    if args.ttl_wait_minutes > 0:
-        print(
-            f"Ожидание {args.ttl_wait_minutes} мин перед повторной проверкой TTL...",
-            file=sys.stderr,
-        )
-        time.sleep(args.ttl_wait_minutes * 60)
-        result["after_wait_minutes"] = args.ttl_wait_minutes
-        result["after_wait"] = _probe_audio_url(direct_url, origin=args.origin)
-
-    print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -346,7 +288,7 @@ def cmd_compare_snapshots(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="T-01 spike CLI для проверки доступа, аудиоссылок и изоляции Яндекс Музыки."
+        description="T-01 spike CLI для проверки изоляции воспроизведения Яндекс Музыки."
     )
     parser.add_argument(
         "--env-file",
@@ -358,20 +300,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_access = sub.add_parser("check-access", help="Проверить OAuth-токен и статус аккаунта.")
     p_access.set_defaults(func=cmd_check_access)
-
-    p_audio = sub.add_parser(
-        "check-audio",
-        help="Получить прямую аудиоссылку (без play_audio), проверить CORS/Range и TTL.",
-    )
-    p_audio.add_argument("--track-id", default=None, help="ID трека (по умолчанию — первый из Моей волны).")
-    p_audio.add_argument("--origin", default="http://localhost:8000", help="Origin-заголовок для проверки CORS.")
-    p_audio.add_argument(
-        "--ttl-wait-minutes",
-        type=float,
-        default=0.0,
-        help="Подождать N минут и повторно проверить ту же ссылку (например, 15 или 30).",
-    )
-    p_audio.set_defaults(func=cmd_check_audio)
 
     p_snap = sub.add_parser("snapshot-wave", help="Сохранить срез треков Моей волны в JSON.")
     p_snap.add_argument("--count", type=int, default=20, help="Количество треков в срезе (по умолчанию: 20).")
