@@ -1,7 +1,7 @@
 # ADR-0002: Изоляция прослушиваний через `yandex-music` и свой `<audio>`-плеер
 
 - **Date:** 2026-12-02
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0006
 
 ## Context
 

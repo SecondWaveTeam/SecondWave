@@ -1,7 +1,7 @@
 # ADR-0003: Авторизация через OAuth-токен Яндекса в браузере
 
 - **Date:** 2026-12-02
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0006
 
 ## Context
 

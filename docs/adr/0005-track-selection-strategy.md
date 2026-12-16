@@ -1,7 +1,7 @@
 # ADR-0005: Механизм подбора треков под вкус и активность
 
 - **Date:** 2026-12-02
-- **Status:** Proposed
+- **Status:** Superseded by ADR-0006
 
 ## Context
 
