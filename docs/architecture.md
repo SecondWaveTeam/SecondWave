@@ -2,9 +2,9 @@
 
 ## Выбор стека (P1)
 
-**Стек:** Python + FastAPI + `yandex-music` + HTML/CSS/JS (один сервис, без отдельной БД в P1).
+**Стек:** Python + FastAPI + `httpx` + HTML/CSS/ванильный JS + Web Audio API / `<audio>` (один **stateless** сервис, без БД, без серверных сессий и без авторизации; деплой на **Timeweb Cloud** или **Amvera** в РФ).
 
-**Почему:** Команда уже знает Python и FastAPI, до работающей P1 можно дойти за 2–4 дня, а из новых технологий тратится только 1 жетон — на главную неизвестную проекта (подбор и изоляцию прослушиваний через неофициальное API Яндекс Музыки).
+**Почему:** Команда уже знает Python и FastAPI (`ADR-0001`), отсутствие БД, аккаунтов и серверных сессий убирает хранение ПДн и утечки памяти (`ADR-0004`, `ADR-0006`), а единый клиентский аудиодвижок на Web Audio API решает главную продуктовую боль — конфликты встроенного таймера и фонового шума с музыкой в одном media-канале.
 
 ---
 
@@ -12,12 +12,12 @@
 
 | Часть | Технология | Что делает в P1 |
 |---|---|---|
-| **Бэкенд** | Python + FastAPI | Отдаёт веб-страницу приложения, ведёт OAuth Device Flow, собирает и добирает очередь треков, проксирует аудио через `/api/stream/{track_id}` (`StreamingResponse` с `Range`-заголовками; резолвит 1-минутную прямую ссылку на лету, т.к. CDN Яндекса возвращает `403` на чужой `Referer`) |
-| **Интеграция с Яндекс Музыкой** | `yandex-music` (open-source Python-клиент, v3.2.2+) | Читает данные аккаунта (лайки, любимые артисты, похожие треки/артисты, плейлисты или `Rotor Sessions` — точный механизм подбора уточняется экспериментом в `ADR-0005`) и получает прямые ссылки на аудио без отправки `play_audio` и `rotor_*_feedback` |
-| **Фронтенд** | HTML + CSS + ванильный JS | Один экран в браузере (телефон и ПК): выбор активности, кнопка запуска/завершения, один HTML5 `<audio>`-плеер с `audio.loop = true` (для бесшовного автоперехода в фоне на iOS и Android), предзаданным URL `/api/stream/{next_track_id}` и `MediaSession API` |
-| **Авторизация** | OAuth Device Flow (`yandex-music`) | Встроенный Device Flow (`request_device_code` / `poll_device_token`, без ручного ввода токена); полученный `access_token` хранится в `httpOnly; Secure; SameSite=Lax` cookie, без БД токенов |
-| **Хранение данных** | Без отдельной БД | Активности и параметры подбора — конфиг `JSON` в коде; активная сессия и очередь — в памяти FastAPI (сбрасывается при завершении по `FR-005`) |
-| **Хостинг** | Render / Koyeb (free tier) | Бесплатный деплой Python/FastAPI из GitHub на этап P1 (возможен доступ через VPN; при необходимости работы в РФ без VPN переносится на Amvera или РФ-VPS ~150–300 ₽/мес) |
+| **Бэкенд (stateless)** | Python + FastAPI + `httpx` + Pydantic | Отдаёт статику одного экрана, типизированный конфиг 3 занятий (`GET /api/activities`) и пачки уникальных треков (`POST /api/tracks` с фильтрацией по `exclude_ids` от клиента и строгим режимом ошибок `FR-007`). При необходимости проксирует аудиопоток через `GET /api/audio` **без кэширования** (чтобы не передавать IP браузера на зарубежные CDN и соблюсти 152-ФЗ и условия Jamendo). Состояние сессий на сервере не хранится. |
+| **Адаптер каталогов (`TrackProvider`)** | Единый интерфейс на бэкенде | **Фокус → Jamendo API v3** (`vocalinstrumental=instrumental`, `speed`, `fuzzytags`, `groupby=artist_id`, обязательные поля исполнителя, названия и ссылки CC-BY; ключ `JAMENDO_CLIENT_ID` в `.env`).<br>**Зал / Бег → Audius API v1** (`mood=Energizing/Aggressive`, `genre`; для Бега — `bpm_min`/`bpm_max` по 3 пресетам: `145–160`, `160–175`, `175–190+`). |
+| **Фронтенд и аудиодвижок** | HTML + CSS + ванильный JS + Web Audio API + `<audio>` | Один экран для телефона и ПК; держит состояние активной вкладки (выбранное занятие, список прозвучавших `track_ids`, таймер, громкость шума), которое сбрасывается при завершении, смене занятия или закрытии вкладки (`FR-005`). Единый аудиодвижок микширует музыку, сигналы встроенных таймеров и коричневый шум (Фокус) в одном media-канале, поддерживает `MediaSession API`, `Screen Wake Lock` на паузе и отображает исполнителя, название и ссылку на трек (`FR-006`). |
+| **Авторизация** | Отсутствует (`ADR-0006`) | Вход без регистрации, логина, OAuth-токенов и cookie с ПДн. |
+| **Хранение данных** | Без БД и без серверных сессий (`ADR-0004`) | Конфиг 3 занятий типизирован в коде бэкенда; текущая очередь и `played_track_ids` живут в памяти вкладки браузера. |
+| **Хостинг** | **Timeweb Cloud** (основной) / **Amvera** | Деплой FastAPI в РФ (доступ без VPN и соблюдение ч. 5 ст. 18 152-ФЗ). |
 
 ---
 
@@ -25,89 +25,123 @@
 
 ```mermaid
 sequenceDiagram
-    participant U as Слушатель (браузер на телефоне/ПК)
-    participant F as FastAPI (Second Wave)
-    participant Y as API Яндекс Музыки
+    participant U as Браузер (плеер + таймер + шум + played_ids)
+    participant F as FastAPI на Timeweb Cloud / Amvera (stateless TrackProvider)
+    participant J as Jamendo API v3 (Фокус, CC-BY)
+    participant A as Audius API v1 (Зал / Бег)
 
-    U->>F: 1. Выбрал активность + нажал «Запустить» (токен из браузера)
-    F->>Y: 2. Запрос данных вкуса / кандидатов через yandex-music
-    Y-->>F: 3. Треки (способ подбора — на стороне Яндекса или нашей — уточняется экспериментом) + ссылки на аудио
-    F-->>U: 4. Очередь треков под активность
-    U->>U: 5. Воспроизведение в своём <audio>-плеере (без отправки play_audio в Яндекс)
-    U->>F: 6. Добор следующих треков при приближении конца очереди
-    U->>F: 7. Завершение / закрытие вкладки → сброс сессии
+    U->>F: 1. POST /api/tracks (занятие + bpm_preset для Бега, exclude_ids=[])
+    alt Фокус
+        F->>J: 2a. Запрос инструментальных треков (без вокала)
+        J-->>F: 3a. Метаданные (исполнитель, название, ссылка CC-BY, URL потока)
+    else Зал / Бег
+        F->>A: 2b. Запрос треков по mood / genre / bpm_min..bpm_max
+        A-->>F: 3b. Метаданные (исполнитель, название, ссылка, URL потока)
+    end
+    F-->>U: 4. Пачка уникальных треков (или строгая ошибка по FR-007)
+    U->>U: 5. Воспроизведение в Web Audio + сигналы таймера (+ шум в Фокусе) в одном канале
+    U->>F: 6. Добор следующей пачки: POST /api/tracks (exclude_ids=played_ids)
+    U->>U: 7. Завершение / смена занятия / закрытие вкладки → сброс состояния в браузере
 ```
 
 ---
 
-## Модель данных и события (P1)
+## Типизированная модель данных (Union из 3 режимов)
 
-Схема выведена напрямую из шагов истории P1 — без локального каталога треков (треки живут в Яндекс Музыке) и без отдельной таблицы очереди (в P1 достаточно списка внешних ID треков в активной сессии).
-
-- **Шаг 1 (выбор активности и старт)** → `users` + `activities` → создание `sessions` со снимком вкуса (`taste_snapshot`).
-- **Шаг 2–3 (подбор и добор треков по ходу сессии)** → `sessions.track_ids` (порядок воспроизведения и защита от повторов внутри сессии) + `activities.selection_params` + `sessions.taste_snapshot`.
-- **Шаг 4 (завершение / закрытие вкладки)** → `sessions.ended_at` и сброс активной сессии из памяти.
+Отдельной БД и плоских SQL-таблиц в P1 нет (`ADR-0004`). Вместо общих `json`-полей и лишних пустых колонок три режима описываются как **discriminated union** (`FocusConfig | GymConfig | RunConfig` и `FocusTracksRequest | GymTracksRequest | RunTracksRequest` в Pydantic) — у каждого занятия только те поля, которые ему реально принадлежат:
 
 ```mermaid
-erDiagram
-    users ||--o{ sessions : "запускает"
-    activities ||--o{ sessions : "задаёт контекст"
-
-    users {
-        int id PK
-        varchar external_account_id UK "аккаунт в Яндекс Музыке"
+classDiagram
+    class ActivityConfig {
+        <<Union by activity>>
+    }
+    class FocusConfig {
+        +Literal["focus"] activity
+        +Literal["jamendo"] provider
+        +bool instrumental = true
+        +list~PomodoroPreset~ timer_presets
+        +bool brown_noise_enabled = true
+    }
+    class GymConfig {
+        +Literal["gym"] activity
+        +Literal["audius"] provider
+        +list~str~ moods
+        +list~int~ rest_presets_sec
+    }
+    class RunConfig {
+        +Literal["run"] activity
+        +Literal["audius"] provider
+        +dict~BpmPreset, BpmRange~ bpm_presets
+        +BpmPreset default_bpm = "medium"
+        +list~IntervalPreset~ interval_presets_min
     }
 
-    activities {
-        int id PK
-        varchar name UK "Бег, Фокус, Тренировка..."
-        json selection_params "параметры подбора (темп, без слов и т.д.)"
+    ActivityConfig <|-- FocusConfig
+    ActivityConfig <|-- GymConfig
+    ActivityConfig <|-- RunConfig
+
+    class TracksRequest {
+        <<Union by activity>>
+        +list~str~ exclude_ids
+    }
+    class FocusTracksRequest {
+        +Literal["focus"] activity
+    }
+    class GymTracksRequest {
+        +Literal["gym"] activity
+    }
+    class RunTracksRequest {
+        +Literal["run"] activity
+        +BpmPreset bpm_preset = "medium"
     }
 
-    sessions {
-        int id PK
-        int user_id FK
-        int activity_id FK
-        json taste_snapshot "снимок вкуса на старте"
-        json track_ids "внешние ID треков текущей очереди"
-        datetime started_at
-        datetime ended_at "NULL пока сессия активна"
+    TracksRequest <|-- FocusTracksRequest
+    TracksRequest <|-- GymTracksRequest
+    TracksRequest <|-- RunTracksRequest
+
+    class TrackItem {
+        +str id
+        +str title
+        +str artist
+        +str audio_url
+        +str track_url
+        +str provider
+        +str license
     }
 ```
 
-**Где хранится в P1:** отдельной БД нет — `activities` лежит в JSON-конфиге сервиса, `users` идентифицируется по OAuth-токену из браузера, а активная `sessions` живёт в памяти FastAPI. Полная схема также сохранена в `../second-wave.dbml`.
-
-### События для критериев успеха
+### Диагностические события (логи бэкенда)
 
 | Событие | Когда фиксируется | Ключевые поля | Что проверяет |
 |---|---|---|---|
-| `session_started` | Пользователь выбрал активность и запустил Second Wave | `session_id`, `activity_id`, `started_at`, `initial_queue_size` | Быстрый старт отдельного режима без второго аккаунта и дублирования плейлистов |
-| `queue_refilled` | Сессия добрала очередную пачку треков | `session_id`, `activity_id`, `refill_count`, `added_track_ids` | Сессия удерживает активность при доборе и не повторяет уже выданные треки |
-| `session_ended` | Пользователь завершил сессию или закрыл вкладку | `session_id`, `ended_at`, `tracks_played_count` | Корректное завершение и сброс сессии; база для сравнения повседневных рекомендаций до и после |
+| `tracks_fetched` | Успешный ответ `POST /api/tracks` | `activity`, `bpm_preset` *(только для run)*, `excluded_count`, `returned_count`, `latency_ms` | Скорость выдачи и отсутствие повторов при доборе |
+| `tracks_error` | Сбой провайдера, пустая выдача или исчерпание очереди (`FR-007`) | `activity`, `error_code`, `latency_ms` | Надёжность каталогов и частота отказов |
+
+> Логи не содержат IP-адресов пользователей, секретов (`JAMENDO_CLIENT_ID`) и персональных данных.
 
 ---
 
-## Принятые и открытые решения (ADR)
-
-Обоснования, альтернативы и допущения вынесены в отдельные ADR:
+## Принятые и исторические решения (ADR)
 
 - [ADR-0001: Веб-приложение на FastAPI + ванильный JS вместо расширения и SPA](adr/0001-web-app-fastapi-vanilla-js.md) (`Accepted`)
-- [ADR-0002: Изоляция прослушиваний через `yandex-music` и свой `<audio>`-плеер](adr/0002-playback-isolation-via-yandex-music.md) (`Accepted`)
-- [ADR-0003: Авторизация через OAuth-токен Яндекса в браузере](adr/0003-oauth-token-in-browser.md) (`Accepted`)
+- [ADR-0002: Изоляция прослушиваний через `yandex-music` и свой `<audio>`-плеер](adr/0002-playback-isolation-via-yandex-music.md) (`Superseded by ADR-0006`)
+- [ADR-0003: Авторизация через OAuth-токен Яндекса в браузере](adr/0003-oauth-token-in-browser.md) (`Superseded by ADR-0006`)
 - [ADR-0004: Без отдельной БД в P1 (JSON-конфиг + память FastAPI)](adr/0004-no-database-in-p1.md) (`Accepted`)
-- [ADR-0005: Механизм подбора треков под вкус и активность](adr/0005-track-selection-strategy.md) (`Proposed`)
+- [ADR-0005: Механизм подбора треков под вкус и активность](adr/0005-track-selection-strategy.md) (`Superseded by ADR-0006`)
+- [ADR-0006: Отказ от проксирования Яндекс Музыки и переход к легальному веб-плееру под активности](adr/0006-pivot-to-legal-activity-player.md) (`Accepted`)
 
 ---
 
 ## Что сломается первым при росте
 
-1. **Авторизация через OAuth-токен и лимиты Яндекс Музыки:** для первых 5–10 тестеров получение токена по специальной ссылке приемлемо, но для широкой аудитории это барьер доверия и UX; при росте трафика Яндекс может ограничивать запросы с одного IP сервера.
-2. **Ограничения ванильного JS и отсутствие БД при переходе к P2/P3:** когда появятся лайки внутри активности (P2) и история без повторов между сессиями (P3), потребуется постоянное хранилище (SQLite на диске или PostgreSQL) и более удобный фронтенд-фреймворк (например, React поверх того же FastAPI-бэкенда).
+1. **Лимиты и доступность бесплатных каталогов (Jamendo / Audius):** бесплатный некоммерческий план Jamendo ограничен по объёму запросов и запрещает коммерческую монетизацию; при росте нагрузки потребуется диверсификация `TrackProvider` или коммерческая лицензия.
+2. **Ограничения мобильных браузеров в фоне на паузе:** в P1 работа таймера на заблокированном экране гарантирована при активном звуке, а на паузе опирается на `Screen Wake Lock`; для энергоэкономичной работы в фоне без звука (P3) потребуется PWA / нативная обёртка.
+3. **Персональные настройки и история между визитами (P3–P4):** stateless-модель без хранилища идеальна для P1; когда появятся сохранение настроек и собственные пресеты, часть состояния переедет в `localStorage` браузера.
 
 ---
 
-## Обязательные технические проверки перед разработкой
+## Технические проверки (до сборки и после деплоя первого MVP)
 
-1. **Изоляция прослушиваний ([ADR-0002](adr/0002-playback-isolation-via-yandex-music.md)):** экспериментально проверить, не оставляет ли `tracks_download_info()` + скачивание/стриминг MP3 через FastAPI-прокси (без `play_audio` и `rotor_*_feedback`) следов в `music_history()` и «Моей волне».
-2. **Подбор треков ([ADR-0005](adr/0005-track-selection-strategy.md)):** оценить качество выдачи `Rotor Sessions` без feedback (технически уже проверено: добор работает с `0` дублей) против кастомной очереди в FastAPI и закрыть `ADR-0005`.
-3. **Фон в мобильном браузере ([ADR-0001](adr/0001-web-app-fastapi-vanilla-js.md)):** проверить связку `audio.loop = true` + `MediaSession API` при заблокированном экране на реальных устройствах (iOS Safari и Android Chrome).
+1. **Контракты и качество каталогов (`D3`, до сборки UI — Фаза 0):** локально проверить ответы Jamendo API v3 и Audius API v1 и вручную прослушать по 10 треков на каждое занятие (Фокус, Зал, Бег по 3 BPM-пресетам).
+2. **Доступность из РФ без VPN (`D1`, после деплоя первого MVP):** проверить ответы Jamendo/Audius и стриминг MP3 напрямую с развёрнутого сервера в Timeweb Cloud / Amvera (на рабочей машине постоянно включён VPN); при необходимости включить no-cache прокси `GET /api/audio`.
+3. **Мобильный Web Audio на реальном iPhone (`D2`, после деплоя первого MVP):** проверить на задеплоенном MVP в iOS Safari микширование сигнала таймера и коричневого шума поверх музыки в Mute и при блокировке экрана (пока играет звук), а также `Screen Wake Lock` на паузе.
