@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 from typing import Any
@@ -159,6 +160,8 @@ class CheckResult:
     def passed(self) -> bool:
         if self.error is not None or self.http_status != 200:
             return False
+        if self.bpm_out_of_range_count > 0:
+            return False
         if self.valid_unique_count < MIN_UNIQUE_TRACKS:
             return False
         if self.stream_probes and not any(p.ok for p in self.stream_probes):
@@ -227,6 +230,19 @@ def _sanitize_url(value: str, secret: str | None) -> str:
     return urlunparse(parsed._replace(query=urlencode(sanitized_pairs)))
 
 
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+_SENSITIVE_KV_RE = re.compile(
+    r"(?i)(\b(?:client_id|signature|token|from)=)([^&\s\"'<>]+)"
+)
+
+
+def sanitize_text(value: str, secret: str | None) -> str:
+    if secret and secret in value:
+        value = value.replace(secret, "REDACTED")
+    value = _URL_RE.sub(lambda m: _sanitize_url(m.group(0), secret), value)
+    return _SENSITIVE_KV_RE.sub(r"\1REDACTED", value)
+
+
 def sanitize_value(obj: Any, secret: str | None) -> Any:
     if isinstance(obj, dict):
         return {k: sanitize_value(v, secret) for k, v in obj.items()}
@@ -235,9 +251,19 @@ def sanitize_value(obj: Any, secret: str | None) -> Any:
     if isinstance(obj, str):
         if obj.startswith(("http://", "https://")):
             return _sanitize_url(obj, secret)
-        if secret and secret in obj:
-            return obj.replace(secret, "REDACTED")
+        return sanitize_text(obj, secret)
     return obj
+
+
+def _parse_json_object(resp: httpx.Response) -> tuple[dict[str, Any] | None, str | None]:
+    try:
+        payload = resp.json()
+    except ValueError:
+        content_type = resp.headers.get("content-type", "unknown").split(";", 1)[0].strip()
+        return None, f"Invalid JSON response (content-type={content_type})"
+    if not isinstance(payload, dict):
+        return None, f"Unexpected JSON payload type: {type(payload).__name__}"
+    return payload, None
 
 
 def _probe_stream(client: httpx.Client, track_id: str, audio_url: str) -> StreamProbe:
@@ -335,9 +361,8 @@ def _check_jamendo_focus(
             None,
         )
 
-    payload = resp.json()
-    headers = payload.get("headers") or {}
-    if headers.get("status") != "success":
+    payload, parse_error = _parse_json_object(resp)
+    if parse_error is not None or payload is None:
         return (
             CheckResult(
                 key=profile.key,
@@ -353,18 +378,85 @@ def _check_jamendo_focus(
                 stream_probes=[],
                 tracks=[],
                 warnings=[],
-                error=f"Jamendo API error code={headers.get('code')}: {headers.get('error_message')}",
+                error=sanitize_text(parse_error or "Invalid JSON response", client_id),
             ),
-            payload,
+            None,
         )
 
-    raw_results = payload.get("results") or []
+    headers = payload.get("headers")
+    if not isinstance(headers, dict):
+        return (
+            CheckResult(
+                key=profile.key,
+                label=profile.label,
+                provider=profile.provider,
+                http_status=resp.status_code,
+                latency_ms=latency_ms,
+                raw_count=0,
+                valid_unique_count=0,
+                params=public_params,
+                missing_fields_count=0,
+                bpm_out_of_range_count=0,
+                stream_probes=[],
+                tracks=[],
+                warnings=[],
+                error="Missing or invalid 'headers' object in Jamendo response",
+            ),
+            None,
+        )
+
+    if headers.get("status") != "success":
+        raw_err = f"Jamendo API error code={headers.get('code')}: {headers.get('error_message')}"
+        return (
+            CheckResult(
+                key=profile.key,
+                label=profile.label,
+                provider=profile.provider,
+                http_status=resp.status_code,
+                latency_ms=latency_ms,
+                raw_count=0,
+                valid_unique_count=0,
+                params=public_params,
+                missing_fields_count=0,
+                bpm_out_of_range_count=0,
+                stream_probes=[],
+                tracks=[],
+                warnings=[],
+                error=sanitize_text(raw_err, client_id),
+            ),
+            None,
+        )
+
+    raw_results = payload.get("results")
+    if not isinstance(raw_results, list):
+        return (
+            CheckResult(
+                key=profile.key,
+                label=profile.label,
+                provider=profile.provider,
+                http_status=resp.status_code,
+                latency_ms=latency_ms,
+                raw_count=0,
+                valid_unique_count=0,
+                params=public_params,
+                missing_fields_count=0,
+                bpm_out_of_range_count=0,
+                stream_probes=[],
+                tracks=[],
+                warnings=[],
+                error="Missing or invalid 'results' list in Jamendo response",
+            ),
+            None,
+        )
     seen_ids: set[str] = set()
     tracks: list[TrackSummary] = []
     missing_fields_count = 0
     warnings: list[str] = []
 
     for item in raw_results:
+        if not isinstance(item, dict):
+            missing_fields_count += 1
+            continue
         track_id = str(item.get("id") or "").strip()
         title = str(item.get("name") or "").strip()
         artist = str(item.get("artist_name") or "").strip()
@@ -513,8 +605,49 @@ def _check_audius(
             None,
         )
 
-    payload = resp.json()
-    raw_results = payload.get("data") or []
+    payload, parse_error = _parse_json_object(resp)
+    if parse_error is not None or payload is None:
+        return (
+            CheckResult(
+                key=profile.key,
+                label=profile.label,
+                provider=profile.provider,
+                http_status=resp.status_code,
+                latency_ms=latency_ms,
+                raw_count=0,
+                valid_unique_count=0,
+                params=public_params,
+                missing_fields_count=0,
+                bpm_out_of_range_count=0,
+                stream_probes=[],
+                tracks=[],
+                warnings=[],
+                error=sanitize_text(parse_error or "Invalid JSON response", None),
+            ),
+            None,
+        )
+
+    raw_results = payload.get("data")
+    if not isinstance(raw_results, list):
+        return (
+            CheckResult(
+                key=profile.key,
+                label=profile.label,
+                provider=profile.provider,
+                http_status=resp.status_code,
+                latency_ms=latency_ms,
+                raw_count=0,
+                valid_unique_count=0,
+                params=public_params,
+                missing_fields_count=0,
+                bpm_out_of_range_count=0,
+                stream_probes=[],
+                tracks=[],
+                warnings=[],
+                error="Missing or invalid 'data' list in Audius response",
+            ),
+            None,
+        )
     seen_ids: set[str] = set()
     tracks: list[TrackSummary] = []
     missing_fields_count = 0
@@ -523,6 +656,9 @@ def _check_audius(
     extreme_duration_count = 0
 
     for item in raw_results:
+        if not isinstance(item, dict):
+            missing_fields_count += 1
+            continue
         is_streamable = (
             item.get("is_streamable") is True
             and item.get("is_stream_gated") is False
@@ -544,15 +680,21 @@ def _check_audius(
             continue
         if track_id in seen_ids:
             continue
-        seen_ids.add(track_id)
 
         raw_bpm = item.get("bpm")
-        bpm = float(raw_bpm) if isinstance(raw_bpm, (int, float)) else None
+        bpm = (
+            float(raw_bpm)
+            if isinstance(raw_bpm, (int, float)) and not isinstance(raw_bpm, bool)
+            else None
+        )
         if profile.bpm_min is not None:
             if bpm is None or bpm < profile.bpm_min or (
                 profile.bpm_max is not None and bpm > profile.bpm_max
             ):
                 bpm_out_of_range_count += 1
+                continue
+
+        seen_ids.add(track_id)
 
         raw_dur = item.get("duration")
         duration = int(raw_dur) if isinstance(raw_dur, (int, float)) else None
@@ -643,7 +785,7 @@ def _save_sanitized_fixture(
     return out_path
 
 
-def _print_summary(results: list[CheckResult]) -> None:
+def _print_summary(results: list[CheckResult], secret: str | None = None) -> None:
     print(f"{'Mode':<12} {'Provider':<8} {'HTTP':<5} {'Latency':>8} {'Valid/Raw':>10} {'Streams':>8} {'Status':<6}")
     print("-" * 66)
     for r in results:
@@ -659,9 +801,9 @@ def _print_summary(results: list[CheckResult]) -> None:
             f"{r.valid_unique_count:>4}/{r.raw_count:<5} {stream_str:>8} {status:<6}"
         )
         if r.error:
-            print(f"  ERROR: {r.error}")
+            print(f"  ERROR: {sanitize_text(r.error, secret)}")
         for w in r.warnings:
-            print(f"  WARN:  {w}")
+            print(f"  WARN:  {sanitize_text(w, secret)}")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -753,7 +895,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             results.append(result)
 
-            if args.save_fixtures is not None and raw_payload is not None:
+            if args.save_fixtures is not None and raw_payload is not None and result.passed:
                 _save_sanitized_fixture(
                     args.save_fixtures,
                     profile.fixture_name,
@@ -762,7 +904,7 @@ def main(argv: list[str] | None = None) -> int:
                     fixture_limit=args.fixture_limit,
                 )
 
-    _print_summary(results)
+    _print_summary(results, secret=jamendo_client_id or None)
 
     if args.json_summary is not None:
         summary_data = [
