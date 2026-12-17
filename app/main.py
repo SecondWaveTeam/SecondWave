@@ -1,0 +1,223 @@
+"""Stateless FastAPI application for Second Wave P1."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+import logging
+import os
+import re
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, Header, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+import httpx
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.activities import ACTIVITIES
+from app.audio_proxy import open_audio_stream
+from app.errors import AppError
+from app.models import (
+    ActivitiesResponse,
+    ErrorCode,
+    ErrorDetail,
+    ErrorResponse,
+    TracksRequest,
+    TracksResponse,
+)
+from app.providers.audius import AudiusProvider
+from app.providers.jamendo import JamendoProvider
+from app.services import TrackService
+
+logger = logging.getLogger("second_wave.app")
+_SECRET_QUERY_RE = re.compile(r"(client_id|from|token|signature)=[^&\s\"']+", re.IGNORECASE)
+
+
+class _RedactSecretsFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = _SECRET_QUERY_RE.sub(r"\1=REDACTED", record.msg)
+        if record.args:
+            if isinstance(record.args, tuple):
+                record.args = tuple(
+                    _SECRET_QUERY_RE.sub(r"\1=REDACTED", str(arg))
+                    if isinstance(arg, str) or "client_id=" in str(arg)
+                    else arg
+                    for arg in record.args
+                )
+            elif isinstance(record.args, dict):
+                record.args = {
+                    k: (
+                        _SECRET_QUERY_RE.sub(r"\1=REDACTED", str(v))
+                        if isinstance(v, str) or "client_id=" in str(v)
+                        else v
+                    )
+                    for k, v in record.args.items()
+                }
+        return True
+
+
+def _configure_safe_logging() -> None:
+    """Prevent httpx/httpcore from logging Jamendo client_id in request URLs."""
+    for logger_name in ("httpx", "httpcore"):
+        ext_logger = logging.getLogger(logger_name)
+        ext_logger.setLevel(logging.WARNING)
+        if not any(isinstance(f, _RedactSecretsFilter) for f in ext_logger.filters):
+            ext_logger.addFilter(_RedactSecretsFilter())
+
+
+def _error_json(
+    *,
+    status_code: int,
+    code: ErrorCode,
+    message: str,
+    actions: list[str] | None = None,
+    details: dict | None = None,
+) -> JSONResponse:
+    payload = ErrorResponse(
+        error=ErrorDetail(
+            code=code,
+            message=message,
+            actions=actions or [],
+            details=details,
+        )
+    )
+    return JSONResponse(status_code=status_code, content=payload.model_dump())
+
+
+def _register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+        return _error_json(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            actions=exc.actions,
+            details=exc.details,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        safe_errors = [
+            {
+                "loc": list(err.get("loc", ())),
+                "msg": err.get("msg", ""),
+                "type": err.get("type", ""),
+            }
+            for err in exc.errors()
+        ]
+        return _error_json(
+            status_code=422,
+            code=ErrorCode.VALIDATION_ERROR,
+            message="Некорректные параметры запроса.",
+            details={"errors": safe_errors},
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(
+        _request: Request, exc: StarletteHTTPException
+    ) -> JSONResponse:
+        code = ErrorCode.NOT_FOUND if exc.status_code == 404 else ErrorCode.INTERNAL_SERVER_ERROR
+        return _error_json(
+            status_code=exc.status_code,
+            code=code,
+            message=str(exc.detail),
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+        logger.error("unhandled_error:%s", type(exc).__name__)
+        return _error_json(
+            status_code=500,
+            code=ErrorCode.INTERNAL_SERVER_ERROR,
+            message="Внутренняя ошибка сервиса. Попробуйте ещё раз.",
+            actions=["retry"],
+        )
+
+
+def create_app() -> FastAPI:
+    load_dotenv(override=False)
+    _configure_safe_logging()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        jamendo_client = httpx.AsyncClient(timeout=10.0)
+        audius_client = httpx.AsyncClient(
+            transport=httpx.AsyncHTTPTransport(retries=2),
+            timeout=10.0,
+        )
+        audio_client = httpx.AsyncClient(
+            transport=httpx.AsyncHTTPTransport(retries=1),
+            timeout=httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0),
+        )
+
+        jamendo_provider = JamendoProvider(
+            client_id=os.getenv("JAMENDO_CLIENT_ID"),
+            client=jamendo_client,
+        )
+        audius_provider = AudiusProvider(client=audius_client)
+
+        app.state.track_service = TrackService(
+            providers={
+                "jamendo": jamendo_provider,
+                "audius": audius_provider,
+            }
+        )
+        app.state.audio_client = audio_client
+        try:
+            yield
+        finally:
+            await jamendo_client.aclose()
+            await audius_client.aclose()
+            await audio_client.aclose()
+
+    app = FastAPI(
+        title="Second Wave",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    _register_exception_handlers(app)
+
+    def get_track_service(request: Request) -> TrackService:
+        return request.app.state.track_service
+
+    def get_audio_client(request: Request) -> httpx.AsyncClient:
+        return request.app.state.audio_client
+
+    @app.get("/api/activities", response_model=ActivitiesResponse)
+    async def list_activities() -> ActivitiesResponse:
+        return ActivitiesResponse(activities=list(ACTIVITIES))
+
+    @app.post("/api/tracks", response_model=TracksResponse)
+    async def fetch_tracks(
+        body: TracksRequest,
+        service: TrackService = Depends(get_track_service),
+    ) -> TracksResponse:
+        return await service.get_tracks(body)
+
+    @app.get("/api/audio")
+    async def proxy_audio(
+        url: str = Query(..., min_length=1),
+        range_header: str | None = Header(default=None, alias="Range"),
+        client: httpx.AsyncClient = Depends(get_audio_client),
+    ) -> StreamingResponse:
+        status_code, headers, body_iter = await open_audio_stream(
+            client,
+            url,
+            range_header=range_header,
+        )
+        return StreamingResponse(
+            body_iter,
+            status_code=status_code,
+            headers=headers,
+        )
+
+    app.state.get_track_service_dep = get_track_service
+    app.state.get_audio_client_dep = get_audio_client
+    return app
+
+
+app = create_app()

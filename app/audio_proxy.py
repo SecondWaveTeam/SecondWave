@@ -1,0 +1,148 @@
+"""SSRF-safe no-cache streaming proxy for Jamendo and Audius audio URLs."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+import ipaddress
+from urllib.parse import urljoin, urlparse
+
+import httpx
+
+from app.errors import CatalogUnavailableError, InvalidAudioUrlError
+
+ALLOWED_EXACT_HOSTS: frozenset[str] = frozenset(
+    {
+        "api.audius.co",
+        "mp3d.jamendo.com",
+        "mp3l.jamendo.com",
+        "mp3s.jamendo.com",
+    }
+)
+
+ALLOWED_HOST_SUFFIXES: tuple[str, ...] = (
+    ".storage.jamendo.com",
+    ".audius.co",
+)
+
+REDIRECT_STATUS_CODES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 5
+STREAM_CHUNK_SIZE = 65536
+
+
+def _is_ip_literal(hostname: str) -> bool:
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        return False
+    return True
+
+
+def is_allowed_audio_host(hostname: str) -> bool:
+    host = hostname.strip().lower().rstrip(".")
+    if not host or _is_ip_literal(host):
+        return False
+    if host in ALLOWED_EXACT_HOSTS:
+        return True
+    return any(host.endswith(suffix) and len(host) > len(suffix) for suffix in ALLOWED_HOST_SUFFIXES)
+
+
+def validate_audio_url(url: str) -> str:
+    candidate = (url or "").strip()
+    if not candidate:
+        raise InvalidAudioUrlError("Не указан URL аудиопотока.", status_code=400)
+
+    parsed = urlparse(candidate)
+    if parsed.scheme != "https":
+        raise InvalidAudioUrlError(
+            "Разрешены только HTTPS-ссылки на аудиопотоки провайдеров.",
+            status_code=400,
+        )
+    if parsed.username is not None or parsed.password is not None:
+        raise InvalidAudioUrlError(
+            "URL аудиопотока не должен содержать учётные данные.",
+            status_code=400,
+        )
+    if parsed.port not in (None, 443):
+        raise InvalidAudioUrlError(
+            "Недопустимый порт в URL аудиопотока.",
+            status_code=403,
+        )
+
+    hostname = parsed.hostname or ""
+    if not is_allowed_audio_host(hostname):
+        raise InvalidAudioUrlError(
+            "Хост аудиопотока не входит в список разрешённых провайдеров.",
+            status_code=403,
+        )
+    return candidate
+
+
+async def open_audio_stream(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    range_header: str | None = None,
+) -> tuple[int, dict[str, str], AsyncIterator[bytes]]:
+    """Open a validated no-cache streaming response, checking every redirect hop."""
+    current_url = validate_audio_url(url)
+    upstream_headers: dict[str, str] = {}
+    if range_header:
+        upstream_headers["Range"] = range_header
+
+    response: httpx.Response | None = None
+    for _ in range(MAX_REDIRECTS + 1):
+        req = client.build_request("GET", current_url, headers=upstream_headers)
+        try:
+            response = await client.send(req, stream=True, follow_redirects=False)
+        except httpx.HTTPError as exc:
+            raise CatalogUnavailableError(
+                "Не удалось подключиться к аудиопотоку. Попробуйте ещё раз."
+            ) from exc
+
+        if response.status_code in REDIRECT_STATUS_CODES:
+            location = response.headers.get("location")
+            await response.aclose()
+            response = None
+            if not location:
+                raise CatalogUnavailableError(
+                    "Аудиопоток вернул некорректный редирект. Попробуйте ещё раз."
+                )
+            next_url = urljoin(current_url, location)
+            current_url = validate_audio_url(next_url)
+            continue
+
+        break
+    else:
+        raise CatalogUnavailableError(
+            "Слишком много перенаправлений при загрузке аудиопотока."
+        )
+
+    assert response is not None
+    if response.status_code >= 400:
+        await response.aclose()
+        raise CatalogUnavailableError(
+            "Не удалось загрузить аудиопоток. Попробуйте ещё раз."
+        )
+
+    out_headers: dict[str, str] = {
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "Content-Type": response.headers.get("content-type", "audio/mpeg"),
+    }
+    for header_name, out_name in (
+        ("content-length", "Content-Length"),
+        ("content-range", "Content-Range"),
+        ("accept-ranges", "Accept-Ranges"),
+    ):
+        value = response.headers.get(header_name)
+        if value:
+            out_headers[out_name] = value
+
+    async def _body_iter() -> AsyncIterator[bytes]:
+        try:
+            async for chunk in response.aiter_bytes(chunk_size=STREAM_CHUNK_SIZE):
+                yield chunk
+        finally:
+            await response.aclose()
+
+    return response.status_code, out_headers, _body_iter()
