@@ -7,6 +7,7 @@
 - `docs/plan.md`, `docs/tasks.md`, `docs/test_plan.md` — план этапов, декомпозиция задач (`T-01`–`T-07`) и тест-план.
 - `docs/research/` — актуальный ресерч болей (`pivot_pains.md`) и исторические до-pivot артефакты (`isolation.md`, `assumptions.md`).
 - `spikes/`, `app/`, `tests/` — технические спайки Фазы 0, код сервиса и тесты.
+- **Текущий прогресс (ветка `feat/mvp-backend`):** `T-02` и `T-03` выполнены (бэкенд `app/`, 48 оффлайн-тестов в `tests/`); `T-01` выполнена технически (скрипт, 5 фикстур в `tests/fixtures/`, отчёт `docs/research/catalog-check.md`, остаётся ручное прослушивание `D3`). Следующий этап — `T-04` и `T-05` (`app/static/*` + подключение раздачи статики в `app/main.py`); точный контракт API зафиксирован в `docs/tasks.md` (`T-03`).
 
 ## Границы решения (MVP / P1)
 - Стек зафиксирован в ADR: Python + FastAPI + `httpx` + HTML/CSS/Vanilla JS + Web Audio API / `<audio>` (`ADR-0001`, `ADR-0006`), stateless-бэкенд без БД и без серверных сессий (`ADR-0004`, состояние вкладки живёт в браузере), без регистрации и авторизации (`ADR-0006`), деплой на **Timeweb Cloud** (основной) или **Amvera** в РФ.

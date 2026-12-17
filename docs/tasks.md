@@ -2,7 +2,7 @@
 
 Основание: [spec.md](spec.md), [architecture.md](architecture.md), [plan.md](plan.md), [ADR-0006](adr/0006-pivot-to-legal-activity-player.md).
 
-Семь задач по истории P1. Все задачи открыты. Проверка доступности каталогов с РФ-IP (`D1`) и тестирование на реальном iPhone (`D2`) выполняются после сборки и деплоя первого MVP (`T-06`), чтобы не блокировать разработку прототипа.
+Семь задач по истории P1. **Текущий статус:** `T-02` и `T-03` выполнены (stateless FastAPI-бэкенд и 48 оффлайн-тестов готовы); `T-01` выполнена технически (скрипт, 5 фикстур и отчёт готовы, остаётся ручное прослушивание `D3`); **следующий шаг — `T-04` и `T-05` (клиентский Web Audio движок, таймеры и UI)**. Проверка доступности каталогов с РФ-IP (`D1`) и тестирование на реальном iPhone (`D2`) выполняются после сборки и деплоя первого MVP (`T-06`), чтобы не блокировать разработку прототипа.
 
 ---
 
@@ -22,11 +22,13 @@
 
 **Зависит от:** получения бесплатного `JAMENDO_CLIENT_ID` в `.env`. **Требования:** FR-002, FR-006, D3, ADR-0006.
 
+**Статус:** скрипт `spikes/catalog_check.py`, 5 санитизированных JSON-фикстур (`tests/fixtures/`) и отчёт `docs/research/catalog-check.md` готовы и прошли ревью; задача остаётся открытой до ручного прослушивания треков (`D3`) командой.
+
 ---
 
 ## Фаза 1. Каркас сервиса и Union-модели
 
-### T-02 — [ ] Поднять stateless FastAPI и типизированные Union-модели 3 режимов
+### T-02 — [x] Поднять stateless FastAPI и типизированные Union-модели 3 режимов
 
 **Что сделать:** создать минимальный stateless FastAPI-сервис (`app/main.py`) и типизированные Pydantic-модели (`app/models.py`):
 - discriminated union конфигураций `ActivityConfig = FocusConfig | GymConfig | RunConfig` (у каждого режима строго свои поля, без `json`-мешков и лишних nullable-полей);
@@ -46,7 +48,7 @@
 
 ## Фаза 2. Адаптер каталогов (`TrackProvider`)
 
-### T-03 — [ ] Реализовать `TrackProvider` (Jamendo + Audius), `POST /api/tracks` и строгий режим ошибок
+### T-03 — [x] Реализовать `TrackProvider` (Jamendo + Audius), `POST /api/tracks` и строгий режим ошибок
 
 **Что сделать:** реализовать единый интерфейс `TrackProvider` (`app/providers/base.py`) и два адаптера:
 - `app/providers/jamendo.py` — запросы к Jamendo API v3 для «Фокуса» (`vocalinstrumental=instrumental`, `groupby=artist_id`, обязательные `artist`, `title`, `track_url`, `audio_url`, `license`);
@@ -59,6 +61,13 @@
 **Готово, когда:** `pytest tests/test_providers.py` на замоканных ответах подтверждает фильтры, обязательную CC-BY ссылку для Jamendo, исключение всех `exclude_ids`, строгие коды ошибок `FR-007`, `no-store` + allowlist для `/api/audio` и отсутствие утечки `JAMENDO_CLIENT_ID` в ответах и логах.
 
 **Зависит от:** T-01, T-02. **Требования:** FR-002, FR-003, FR-006, FR-007, ADR-0006.
+
+**Реализованный контракт API (для `T-04`/`T-05`):**
+- `GET /api/activities` → `200` `{"activities": [FocusConfig, GymConfig, RunConfig]}`.
+- `POST /api/tracks` → `200` `{"activity", "bpm_preset", "tracks": [TrackItem, ...]}` (вход: `{"activity": "focus"|"gym"|"run", "bpm_preset"?: "easy"|"medium"|"fast", "exclude_ids": [...], "limit": 15}`).
+- Единый формат ошибок `{"error": {"code", "message", "actions", "details"}}`: `422 validation_error`, `503 catalog_unavailable` (`actions: ["retry"]`), `404 empty_results` (`["retry", "change_bpm"]` для `run`, `["retry"]` иначе), `409 queue_exhausted` (`["new_session"]`).
+- `GET /api/audio?url=<https-url>` → `200`/`206` стриминг с `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, поддержкой `Range`, проверкой `Content-Type` (`audio/*`, `application/octet-stream`) и HTTPS allowlist хостов провайдеров (проверяется и на редиректах).
+- Автотесты: `pytest -v tests/` → 48 passed (оффлайн, на `tests/fixtures/*.json`). Статика `app/static/` в `app/main.py` ещё не подключена — подключается в `T-05`.
 
 ---
 
