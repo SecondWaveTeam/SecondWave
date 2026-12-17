@@ -35,26 +35,23 @@ _SECRET_QUERY_RE = re.compile(r"(client_id|from|token|signature)=[^&\s\"']+", re
 
 
 class _RedactSecretsFilter(logging.Filter):
+    @staticmethod
+    def _redact_arg(arg: object) -> object:
+        if isinstance(arg, str):
+            return _SECRET_QUERY_RE.sub(r"\1=REDACTED", arg)
+        text = str(arg)
+        if _SECRET_QUERY_RE.search(text):
+            return _SECRET_QUERY_RE.sub(r"\1=REDACTED", text)
+        return arg
+
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
             record.msg = _SECRET_QUERY_RE.sub(r"\1=REDACTED", record.msg)
         if record.args:
             if isinstance(record.args, tuple):
-                record.args = tuple(
-                    _SECRET_QUERY_RE.sub(r"\1=REDACTED", str(arg))
-                    if isinstance(arg, str) or "client_id=" in str(arg)
-                    else arg
-                    for arg in record.args
-                )
+                record.args = tuple(self._redact_arg(arg) for arg in record.args)
             elif isinstance(record.args, dict):
-                record.args = {
-                    k: (
-                        _SECRET_QUERY_RE.sub(r"\1=REDACTED", str(v))
-                        if isinstance(v, str) or "client_id=" in str(v)
-                        else v
-                    )
-                    for k, v in record.args.items()
-                }
+                record.args = {k: self._redact_arg(v) for k, v in record.args.items()}
         return True
 
 

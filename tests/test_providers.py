@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from app.errors import CatalogUnavailableError
-from app.main import create_app
+from app.main import _RedactSecretsFilter, create_app
 from app.models import (
     FocusTracksRequest,
     GymTracksRequest,
@@ -463,10 +463,15 @@ def test_fr007_queue_exhausted_returns_409_without_repeats(caplog: pytest.LogCap
 
 
 def test_audio_proxy_streams_with_no_store_and_forwards_range() -> None:
-    seen_range: list[str | None] = []
+    seen_headers: list[dict[str, str]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen_range.append(request.headers.get("range"))
+        seen_headers.append(
+            {
+                "range": request.headers.get("range", ""),
+                "accept-encoding": request.headers.get("accept-encoding", ""),
+            }
+        )
         return httpx.Response(
             206,
             content=b"0123456789",
@@ -493,8 +498,9 @@ def test_audio_proxy_streams_with_no_store_and_forwards_range() -> None:
     assert resp.content == b"0123456789"
     assert resp.headers["cache-control"] == "no-store"
     assert resp.headers["pragma"] == "no-cache"
+    assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.headers["content-range"] == "bytes 0-9/100"
-    assert seen_range == ["bytes=0-9"]
+    assert seen_headers == [{"range": "bytes=0-9", "accept-encoding": "identity"}]
 
 
 def test_audio_proxy_follows_allowed_audius_redirect() -> None:
@@ -530,6 +536,9 @@ def test_audio_proxy_follows_allowed_audius_redirect() -> None:
         ("http://prod-1.storage.jamendo.com/?trackid=1", 400),
         ("file:///etc/passwd", 400),
         ("https://user:pass@prod-1.storage.jamendo.com/a.mp3", 400),
+        ("https://api.audius.co:99999/a.mp3", 400),
+        ("https://api.audius.co:abc/a.mp3", 400),
+        ("https://[bad/a.mp3", 400),
         ("https://evil.example.com/audio.mp3", 403),
         ("https://evil-audius.co/audio.mp3", 403),
         ("https://127.0.0.1/secret", 403),
@@ -581,3 +590,216 @@ def test_audio_proxy_rejects_ssrf_via_open_redirect() -> None:
 
     assert resp.status_code == 403
     assert resp.json()["error"]["code"] == "invalid_audio_url"
+
+
+class _TrackingStream(httpx.AsyncByteStream):
+    def __init__(self, chunks: list[bytes], closed_counter: list[int]) -> None:
+        self._chunks = chunks
+        self._closed_counter = closed_counter
+
+    async def __aiter__(self):
+        for chunk in self._chunks:
+            yield chunk
+
+    async def aclose(self) -> None:
+        self._closed_counter[0] += 1
+
+
+@pytest.mark.parametrize("bad_content_type", ["text/html; charset=utf-8", "application/javascript"])
+def test_audio_proxy_rejects_non_audio_content_type_and_closes_upstream(
+    bad_content_type: str,
+) -> None:
+    closed = [0]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            stream=_TrackingStream([b"<html><script>alert(1)</script></html>"], closed),
+            headers={"content-type": bad_content_type},
+        )
+
+    client, async_clients = _build_test_client(audio_handler=handler)
+    try:
+        with client:
+            resp = client.get(
+                "/api/audio",
+                params={"url": "https://prod-1.storage.jamendo.com/?trackid=15655&format=mp32"},
+            )
+    finally:
+        for ac in async_clients:
+            asyncio.run(ac.aclose())
+
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "catalog_unavailable"
+    assert closed[0] == 1
+
+
+def test_audio_proxy_omits_content_length_when_upstream_sends_content_encoding() -> None:
+    import gzip
+
+    raw_audio = b"mp3-audio-payload" * 50
+    compressed = gzip.compress(raw_audio)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=compressed,
+            headers={
+                "content-type": "audio/mpeg",
+                "content-encoding": "gzip",
+                "content-length": str(len(compressed)),
+            },
+        )
+
+    client, async_clients = _build_test_client(audio_handler=handler)
+    try:
+        with client:
+            resp = client.get(
+                "/api/audio",
+                params={"url": "https://prod-1.storage.jamendo.com/?trackid=15655&format=mp32"},
+            )
+    finally:
+        for ac in async_clients:
+            asyncio.run(ac.aclose())
+
+    assert resp.status_code == 200
+    assert resp.content == raw_audio
+    assert "content-length" not in resp.headers
+    assert resp.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("upstream_status", [404, 500])
+def test_audio_proxy_maps_upstream_errors_to_503_and_closes_response(
+    upstream_status: int,
+) -> None:
+    closed = [0]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            upstream_status,
+            stream=_TrackingStream([b"upstream error"], closed),
+        )
+
+    client, async_clients = _build_test_client(audio_handler=handler)
+    try:
+        with client:
+            resp = client.get(
+                "/api/audio",
+                params={"url": "https://prod-1.storage.jamendo.com/?trackid=2034080&format=mp32"},
+            )
+    finally:
+        for ac in async_clients:
+            asyncio.run(ac.aclose())
+
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "catalog_unavailable"
+    assert closed[0] == 1
+
+
+def test_audio_proxy_rejects_redirect_limit_overflow_and_closes_hops() -> None:
+    closed = [0]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            302,
+            stream=_TrackingStream([], closed),
+            headers={"location": "https://creatornode.audius.co/tracks/cidstream/loop"},
+        )
+
+    client, async_clients = _build_test_client(audio_handler=handler)
+    try:
+        with client:
+            resp = client.get(
+                "/api/audio",
+                params={"url": "https://api.audius.co/v1/tracks/agVo1/stream"},
+            )
+    finally:
+        for ac in async_clients:
+            asyncio.run(ac.aclose())
+
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "catalog_unavailable"
+    assert closed[0] == 6
+
+
+def test_audio_proxy_closes_streams_on_redirect_and_normal_completion() -> None:
+    closed = [0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.audius.co":
+            return httpx.Response(
+                302,
+                stream=_TrackingStream([], closed),
+                headers={"location": "https://creatornode.audius.co/tracks/cidstream/ok"},
+            )
+        return httpx.Response(
+            200,
+            stream=_TrackingStream([b"chunk1-", b"chunk2"], closed),
+            headers={"content-type": "audio/mpeg"},
+        )
+
+    client, async_clients = _build_test_client(audio_handler=handler)
+    try:
+        with client:
+            resp = client.get(
+                "/api/audio",
+                params={"url": "https://api.audius.co/v1/tracks/agVo1/stream"},
+            )
+    finally:
+        for ac in async_clients:
+            asyncio.run(ac.aclose())
+
+    assert resp.status_code == 200
+    assert resp.content == b"chunk1-chunk2"
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    # 1 redirect response + 1 final streamed response both closed deterministically
+    assert closed[0] == 2
+
+
+# ---------------------------------------------------------------------------
+# Unit tests: _RedactSecretsFilter
+# ---------------------------------------------------------------------------
+
+
+def test_redact_secrets_filter_scrubs_all_secret_params_in_msg_and_args() -> None:
+    log_filter = _RedactSecretsFilter()
+
+    # Tuple args containing non-str httpx.URL with from= and client_id=, plus plain str and int
+    url_arg = httpx.URL(
+        "https://prod-1.storage.jamendo.com/?trackid=1&from=SECRET_FROM&client_id=SECRET_CID&token=SECRET_TOK&signature=SECRET_SIG"
+    )
+    record = logging.LogRecord(
+        name="httpx",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="GET %s %s status=%d client_id=MSG_SECRET from=MSG_FROM",
+        args=(url_arg, "https://api.jamendo.com/?from=STR_FROM", 200),
+        exc_info=None,
+    )
+    assert log_filter.filter(record) is True
+    formatted = record.getMessage()
+    for leaked in ("SECRET_FROM", "SECRET_CID", "SECRET_TOK", "SECRET_SIG", "MSG_SECRET", "MSG_FROM", "STR_FROM"):
+        assert leaked not in formatted
+    assert "client_id=REDACTED" in formatted
+    assert "from=REDACTED" in formatted
+    assert "token=REDACTED" in formatted
+    assert "signature=REDACTED" in formatted
+    assert "status=200" in formatted
+
+    # Dict args containing non-str httpx.URL
+    dict_record = logging.LogRecord(
+        name="httpx",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="url=%(u)s code=%(c)d",
+        args={"u": httpx.URL("https://api.jamendo.com/?from=DICT_FROM&client_id=DICT_CID"), "c": 200},
+        exc_info=None,
+    )
+    assert log_filter.filter(dict_record) is True
+    dict_formatted = dict_record.getMessage()
+    assert "DICT_FROM" not in dict_formatted
+    assert "DICT_CID" not in dict_formatted
+    assert "from=REDACTED" in dict_formatted
+    assert "client_id=REDACTED" in dict_formatted
