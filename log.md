@@ -55,4 +55,18 @@
 9. **12:09 — Инструкция по 5 пользовательским прогонам, журнал и публикация ветки**
    - Создана инструкция `docs/research/user-testing-guide.md` для проведения 5 сравнительных пользовательских прогонов (`T-07`).
    - Создан данный файл `log.md`.
-   - Подготовлены коммит и `git push -u origin feat/mvp-frontend-and-deploy`, затем запуск развёртывания на Amvera через браузер.
+   - Закоммичено (`c7a64ed`) и запушено в `origin/feat/mvp-frontend-and-deploy`.
+
+10. **12:14 — Создание и настройка проекта на Amvera**
+    - В личном кабинете Amvera (`dksl`) создан проект-приложение `second-wave` (`https://cloud.amvera.ru/projects/applications/mia0/~/dksl/second-wave`), тариф `Пробный` (`0.1 CPU`, `133.12 MB RAM`, `1 GB disk`).
+    - Подключён встроенный Git Amvera: `https://git.mia0.amvera.ru/dksl/second-wave`.
+    - Включён публичный HTTPS-домен: `https://second-wave-dksl.mia0.amvera.tech/`.
+    - Осталось за пользователем: выполнить `git push amvera feat/mvp-frontend-and-deploy:master` (с авторизацией `dksl`), добавить секрет `JAMENDO_CLIENT_ID` во вкладке «Переменные» и проверить доступность из РФ без VPN (проект создан в кластере `Miami-0` / `mia0`).
+
+11. **12:46 — Успешная сборка и запуск на Amvera**
+    - После `git push amvera feat/mvp-frontend-and-deploy:master` (`c7a64ed`) контейнер собрался и запустился (`Реплик: 1 / 1`, `Uvicorn running on http://0.0.0.0:8000`).
+    - Подтверждён публичный HTTPS URL: `https://second-wave-dksl.mia0.amvera.tech/` (`GET /api/health` → `200 {"status":"ok"}`, `GET /api/activities` → `200`, SSRF-запрос к `127.0.0.1` → `403`).
+
+12. **12:58 — Диагностика и фикс битого трека #1 в Jamendo (`404` на стороне CDN)**
+    - После добавления `JAMENDO_CLIENT_ID` и рестарта контейнера `POST /api/tracks` для «Фокуса» заработал (`200 OK`), но первый трек выдачи Jamendo (`2034080`) возвращал `404 Not Found` на `prod-1.storage.jamendo.com`, тогда как треки #2 (`15655`) и #3 (`1593988`) отдавали `206 Partial Content` (`audio/mpeg`) через `/api/audio`.
+    - В `app/static/app.js` добавлен автоматический пропуск до 3 подряд недоступных треков (с разделением `NotAllowedError` и обрыва потока, сохраняя строгий `FR-007` при системном отказе). Проверено `node --check` и `pytest -v tests/` (**55 passed**).

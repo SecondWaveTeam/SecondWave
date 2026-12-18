@@ -16,6 +16,7 @@
 
   const ACTIVITY_LABELS = { focus: "Фокус", gym: "Зал", run: "Бег" };
   const REFILL_THRESHOLD = 3;
+  const MAX_CONSECUTIVE_TRACK_FAILURES = 3;
 
   const state = {
     activitiesById: {},
@@ -29,6 +30,7 @@
     playedTrackIds: new Set(),
     pendingSwitchActivity: null,
     seeking: false,
+    consecutiveTrackFailures: 0,
   };
 
   // DOM elements
@@ -319,12 +321,27 @@
 
     try {
       await audio.playTrack(nextTrack, ACTIVITY_LABELS[state.activity]);
+      state.consecutiveTrackFailures = 0;
       els.btnPlayPause.disabled = false;
       els.btnNextTrack.disabled = false;
-    } catch (_err) {
+    } catch (err) {
+      const isAutoplayBlocked = err && err.name === "NotAllowedError";
+      if (!isAutoplayBlocked) {
+        state.consecutiveTrackFailures += 1;
+        if (
+          state.consecutiveTrackFailures < MAX_CONSECUTIVE_TRACK_FAILURES &&
+          state.queue.length > 0
+        ) {
+          return playNextTrack();
+        }
+      }
       showError({
-        title: "Браузер заблокировал автозапуск или поток недоступен",
-        message: "Нажмите «Играть» или «Повторить».",
+        title: isAutoplayBlocked
+          ? "Браузер заблокировал автозапуск"
+          : "Не удалось загрузить аудиопоток",
+        message: isAutoplayBlocked
+          ? "Нажмите «Играть» для запуска звука."
+          : "Трек недоступен на стороне каталога. Нажмите «Следующий трек» или «Повторить».",
         actions: ["retry"],
       });
       els.btnPlayPause.disabled = false;
@@ -345,6 +362,7 @@
     state.queue = [];
     state.currentTrack = null;
     state.playedTrackIds.clear();
+    state.consecutiveTrackFailures = 0;
 
     els.noiseVolume.value = "0";
     els.noiseVolumeVal.textContent = "Выкл";
