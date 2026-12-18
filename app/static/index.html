@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Second Wave — музыка и таймер под активность</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1>Second Wave</h1>
+      </div>
+      <p class="subtitle">Изолированный поток под занятие — без регистрации, рекламы и влияния на основной стриминг</p>
+    </header>
+
+    <!-- Activity selector (FR-001) -->
+    <section class="card" aria-label="Выбор занятия">
+      <div class="section-label">1. Выберите занятие</div>
+      <div class="activity-tabs" id="activity-tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-activity="focus" role="tab" aria-selected="true">Фокус</button>
+        <button type="button" class="tab-btn" data-activity="gym" role="tab" aria-selected="false">Зал</button>
+        <button type="button" class="tab-btn" data-activity="run" role="tab" aria-selected="false">Бег</button>
+      </div>
+
+      <!-- Run BPM preset selector (visible only in Run) -->
+      <div class="sub-panel hidden" id="run-bpm-panel">
+        <div class="sub-label">Темп пробежки (BPM)</div>
+        <div class="pill-group" id="bpm-presets">
+          <button type="button" class="pill-btn" data-bpm="easy">Лёгкий · 145–160</button>
+          <button type="button" class="pill-btn active" data-bpm="medium">Средний · 160–175</button>
+          <button type="button" class="pill-btn" data-bpm="fast">Быстрый · 175–190+</button>
+        </div>
+      </div>
+
+      <div class="primary-actions">
+        <button type="button" class="btn-primary" id="btn-start-session">Запустить поток</button>
+        <button type="button" class="btn-ghost hidden" id="btn-end-session">Завершить сессию</button>
+      </div>
+    </section>
+
+    <!-- Strict error banner (FR-007) -->
+    <section class="card error-card hidden" id="error-banner" role="alert">
+      <div class="error-title" id="error-title">Ошибка каталога</div>
+      <p class="error-message" id="error-message"></p>
+      <div class="error-actions" id="error-actions"></div>
+    </section>
+
+    <!-- Mobile pause wake-lock warning (FR-004) -->
+    <section class="notice-banner hidden" id="pause-warning" role="status">
+      Музыка на паузе: мобильный браузер может приостановить таймер при блокировке экрана. Удерживаем экран активным (Wake Lock).
+    </section>
+
+    <!-- Player & CC-BY Attribution (FR-003, FR-006) -->
+    <section class="card player-card" aria-label="Плеер">
+      <div class="player-top">
+        <span class="badge" id="session-badge">Сессия не запущена</span>
+        <span class="queue-meta" id="queue-meta"></span>
+      </div>
+
+      <div class="track-info">
+        <div class="track-title" id="track-title">Выберите занятие и нажмите «Запустить поток»</div>
+        <div class="track-artist" id="track-artist">—</div>
+        <div class="track-attribution hidden" id="track-attribution">
+          <span class="license-tag" id="track-license"></span>
+          <a id="track-link" href="#" target="_blank" rel="noopener noreferrer">Открыть трек у автора ↗</a>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-times">
+          <span id="time-current">00:00</span>
+          <span id="time-total">00:00</span>
+        </div>
+      </div>
+
+      <div class="player-controls">
+        <button type="button" class="btn-control" id="btn-play-pause" disabled>Пауза</button>
+        <button type="button" class="btn-control" id="btn-next-track" disabled>Следующий трек →</button>
+      </div>
+
+      <div class="slider-row">
+        <label for="music-volume">Громкость музыки</label>
+        <input type="range" id="music-volume" min="0" max="100" value="85" />
+        <span class="slider-val" id="music-volume-val">85%</span>
+      </div>
+
+      <!-- Brown noise slider (Focus only, off by default) -->
+      <div class="slider-row" id="brown-noise-row">
+        <label for="noise-volume">Коричневый шум</label>
+        <input type="range" id="noise-volume" min="0" max="100" value="0" />
+        <span class="slider-val" id="noise-volume-val">Выкл</span>
+      </div>
+    </section>
+
+    <!-- Built-in Activity Timers (FR-004) -->
+    <section class="card timer-card" aria-label="Встроенный таймер">
+      <!-- Focus Pomodoro -->
+      <div id="timer-panel-focus" class="timer-panel">
+        <div class="timer-header">
+          <span class="section-label">Таймер Фокуса (Pomodoro)</span>
+          <span class="phase-pill" id="focus-phase-pill">Работа · цикл 1</span>
+        </div>
+        <div class="timer-display" id="focus-display">25:00</div>
+        <div class="pill-group" id="focus-presets">
+          <button type="button" class="pill-btn active" data-work="25" data-break="5">25 / 5 мин</button>
+          <button type="button" class="pill-btn" data-work="50" data-break="10">50 / 10 мин</button>
+        </div>
+        <div class="timer-controls">
+          <button type="button" class="btn-secondary" id="btn-focus-toggle">Старт таймера</button>
+          <button type="button" class="btn-ghost" id="btn-focus-reset">Сброс</button>
+          <button type="button" class="btn-ghost" id="btn-test-cue-focus">Тест сигнала</button>
+        </div>
+      </div>
+
+      <!-- Gym Rest Timer -->
+      <div id="timer-panel-gym" class="timer-panel hidden">
+        <div class="timer-header">
+          <span class="section-label">Таймер отдыха (Зал)</span>
+          <span class="phase-pill" id="gym-status-pill">Готов</span>
+        </div>
+        <div class="timer-display" id="gym-display">00:00</div>
+        <div class="pill-group" id="gym-presets">
+          <button type="button" class="pill-btn" data-sec="60">60 с</button>
+          <button type="button" class="pill-btn" data-sec="90">90 с</button>
+          <button type="button" class="pill-btn" data-sec="120">120 с</button>
+        </div>
+        <div class="timer-controls">
+          <button type="button" class="btn-ghost" id="btn-gym-reset">Сброс</button>
+          <button type="button" class="btn-ghost" id="btn-test-cue-gym">Тест сигнала</button>
+        </div>
+      </div>
+
+      <!-- Run Interval Timer -->
+      <div id="timer-panel-run" class="timer-panel hidden">
+        <div class="timer-header">
+          <span class="section-label">Интервалы пробежки</span>
+          <span class="phase-pill" id="run-phase-pill">Бег · всего 00:00</span>
+        </div>
+        <div class="timer-display" id="run-display">03:00</div>
+        <div class="pill-group" id="run-presets">
+          <button type="button" class="pill-btn" data-run="1" data-walk="1">1 / 1 мин</button>
+          <button type="button" class="pill-btn active" data-run="3" data-walk="1">3 / 1 мин</button>
+          <button type="button" class="pill-btn" data-run="5" data-walk="1">5 / 1 мин</button>
+        </div>
+        <div class="custom-intervals">
+          <label class="field">
+            <span>Бег (мин)</span>
+            <input type="number" id="run-custom-run" min="1" max="180" step="1" value="3" />
+          </label>
+          <label class="field">
+            <span>Шаг (мин)</span>
+            <input type="number" id="run-custom-walk" min="1" max="180" step="1" value="1" />
+          </label>
+          <button type="button" class="btn-ghost" id="btn-run-apply">Применить</button>
+        </div>
+        <p class="field-error hidden" id="run-custom-error"></p>
+        <div class="timer-controls">
+          <button type="button" class="btn-secondary" id="btn-run-toggle">Старт интервалов</button>
+          <button type="button" class="btn-ghost" id="btn-run-reset">Сброс</button>
+          <button type="button" class="btn-ghost" id="btn-test-cue-run">Тест сигнала</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Музыка предоставляется по открытым лицензиям через Jamendo API (CC-BY, Фокус) и Audius API (Зал / Бег). Сессия хранится только во вкладке браузера.
+    </footer>
+  </main>
+
+  <!-- Confirmation modal for switching activity during active timer (FR-005) -->
+  <div class="modal-backdrop hidden" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-box">
+      <h2 id="confirm-title">Сбросить таймер и переключить занятие?</h2>
+      <p>Текущий таймер и очередь прослушивания будут сброшены.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="btn-confirm-yes">Да, переключить</button>
+        <button type="button" class="btn-ghost" id="btn-confirm-cancel">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audio-el" crossorigin="anonymous" preload="auto"></audio>
+
+  <script src="/static/timers.js"></script>
+  <script src="/static/audio-engine.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

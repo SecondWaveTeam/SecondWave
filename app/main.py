@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 import logging
 import os
 import re
@@ -11,7 +12,8 @@ import re
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 import httpx
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -184,6 +186,10 @@ def create_app() -> FastAPI:
     def get_audio_client(request: Request) -> httpx.AsyncClient:
         return request.app.state.audio_client
 
+    @app.get("/api/health")
+    async def healthcheck() -> dict[str, str]:
+        return {"status": "ok"}
+
     @app.get("/api/activities", response_model=ActivitiesResponse)
     async def list_activities() -> ActivitiesResponse:
         return ActivitiesResponse(activities=list(ACTIVITIES))
@@ -211,6 +217,17 @@ def create_app() -> FastAPI:
             status_code=status_code,
             headers=headers,
         )
+
+    static_dir = Path(__file__).resolve().parent / "static"
+    if static_dir.is_dir():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+        @app.get("/", include_in_schema=False)
+        async def serve_index() -> FileResponse:
+            return FileResponse(
+                static_dir / "index.html",
+                headers={"Cache-Control": "no-cache"},
+            )
 
     app.state.get_track_service_dep = get_track_service
     app.state.get_audio_client_dep = get_audio_client

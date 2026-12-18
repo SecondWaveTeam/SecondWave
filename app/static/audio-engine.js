@@ -1,0 +1,314 @@
+/**
+ * Unified Web Audio API + <audio> engine for Second Wave P1.
+ *
+ * Guarantees (FR-004):
+ * - Music, timer cues, and brown noise share a single AudioContext / media channel.
+ * - Timer cues never pause music and never leave music volume stuck ducked.
+ * - MediaSession API controls Play/Pause/Next from lock screen / headphones.
+ * - Screen Wake Lock is requested while a timer is active and audio is paused.
+ */
+(function (root) {
+  "use strict";
+
+  class AudioEngine {
+    constructor({ audioElement, onEnded, onPlayError, onNextTrack, onPlayStateChange } = {}) {
+      this.audio = audioElement || document.createElement("audio");
+      this.audio.crossOrigin = "anonymous";
+      this.audio.preload = "auto";
+
+      this.onEnded = onEnded || null;
+      this.onPlayError = onPlayError || null;
+      this.onNextTrack = onNextTrack || null;
+      this.onPlayStateChange = onPlayStateChange || null;
+
+      this.ctx = null;
+      this.sourceNode = null;
+      this.musicGain = null;
+      this.noiseGain = null;
+      this.masterGain = null;
+      this.noiseSource = null;
+
+      this.musicVolume = 0.85;
+      this.noiseVolume = 0; // off by default (FR-004)
+      this.currentTrack = null;
+      this._wakeLock = null;
+      this._wantWakeLock = false;
+
+      this._bindAudioEvents();
+      this._bindVisibilityWakeLock();
+    }
+
+    _bindAudioEvents() {
+      this.audio.addEventListener("ended", () => {
+        if (typeof this.onEnded === "function") this.onEnded();
+      });
+      this.audio.addEventListener("play", () => {
+        if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(true);
+      });
+      this.audio.addEventListener("pause", () => {
+        if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(false);
+      });
+      this.audio.addEventListener("error", () => {
+        if (typeof this.onPlayError === "function") {
+          this.onPlayError("Не удалось загрузить аудиопоток трека.");
+        }
+      });
+    }
+
+    _bindVisibilityWakeLock() {
+      if (typeof document === "undefined") return;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && this._wantWakeLock) {
+          this._acquireWakeLock();
+        }
+      });
+    }
+
+    async ensureContext() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) {
+          return null;
+        }
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 1.0;
+        this.masterGain.connect(this.ctx.destination);
+
+        this.musicGain = this.ctx.createGain();
+        this.musicGain.gain.value = this.musicVolume;
+        this.musicGain.connect(this.masterGain);
+
+        this.noiseGain = this.ctx.createGain();
+        this.noiseGain.gain.value = this.noiseVolume;
+        this.noiseGain.connect(this.masterGain);
+
+        this.sourceNode = this.ctx.createMediaElementSource(this.audio);
+        this.sourceNode.connect(this.musicGain);
+      }
+
+      if (this.ctx.state === "suspended") {
+        await this.ctx.resume();
+      }
+      return this.ctx;
+    }
+
+    setMusicVolume(value) {
+      const clamped = Math.max(0, Math.min(1, Number(value)));
+      this.musicVolume = clamped;
+      if (this.musicGain && this.ctx) {
+        this.musicGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.02);
+      } else {
+        this.audio.volume = clamped;
+      }
+    }
+
+    async setBrownNoiseVolume(value) {
+      const clamped = Math.max(0, Math.min(1, Number(value)));
+      this.noiseVolume = clamped;
+
+      if (clamped <= 0.001) {
+        this.stopBrownNoise();
+        return;
+      }
+
+      const ctx = await this.ensureContext();
+      if (!ctx) return;
+
+      if (!this.noiseSource) {
+        this._startBrownNoiseNode(ctx);
+      }
+      // Keep brown noise comfortable relative to music (max gain 0.35)
+      this.noiseGain.gain.setTargetAtTime(clamped * 0.35, ctx.currentTime, 0.04);
+    }
+
+    _startBrownNoiseNode(ctx) {
+      const durationSec = 4;
+      const bufferSize = ctx.sampleRate * durationSec;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+
+      let lastOut = 0.0;
+      for (let i = 0; i < bufferSize; i += 1) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.02 * white) / 1.02;
+        lastOut = data[i];
+        data[i] *= 3.2;
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = "lowpass";
+      lowpass.frequency.value = 380;
+
+      source.connect(lowpass);
+      lowpass.connect(this.noiseGain);
+      source.start();
+      this.noiseSource = source;
+    }
+
+    stopBrownNoise() {
+      this.noiseVolume = 0;
+      if (this.noiseGain && this.ctx) {
+        this.noiseGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+      }
+      if (this.noiseSource) {
+        try {
+          this.noiseSource.stop();
+          this.noiseSource.disconnect();
+        } catch (_err) {
+          // ignore if already stopped
+        }
+        this.noiseSource = null;
+      }
+    }
+
+    /**
+     * Load and play a track via same-origin no-cache /api/audio proxy
+     * (guarantees Web Audio CORS safety and hides browser IP from foreign CDNs).
+     */
+    async playTrack(track, activityLabel) {
+      this.currentTrack = track;
+      await this.ensureContext();
+
+      const proxiedUrl = `/api/audio?url=${encodeURIComponent(track.audio_url)}`;
+      this.audio.src = proxiedUrl;
+      this.audio.load();
+
+      await this.audio.play();
+      this._updateMediaSession(track, activityLabel);
+    }
+
+    async resume() {
+      await this.ensureContext();
+      if (this.audio.src) {
+        await this.audio.play();
+      }
+    }
+
+    pause() {
+      this.audio.pause();
+    }
+
+    stopAll() {
+      this.audio.pause();
+      this.audio.removeAttribute("src");
+      this.audio.load();
+      this.currentTrack = null;
+      this.stopBrownNoise();
+      this.setWakeLockNeeded(false);
+    }
+
+    isAudioActive() {
+      const musicPlaying = !this.audio.paused && !this.audio.ended && Boolean(this.audio.src);
+      const noisePlaying = Boolean(this.noiseSource) && this.noiseVolume > 0.001;
+      return musicPlaying || noisePlaying;
+    }
+
+    /**
+     * Synthesize timer cue inside the same AudioContext (FR-004).
+     * Gently ducks musicGain and guarantees restoration to this.musicVolume.
+     */
+    async playCue(style = "focus") {
+      const ctx = await this.ensureContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const targetVol = this.musicVolume;
+
+      // Short, bounded ducking with guaranteed restoration
+      if (this.musicGain) {
+        this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setValueAtTime(targetVol, now);
+        this.musicGain.gain.linearRampToValueAtTime(targetVol * 0.55, now + 0.05);
+        this.musicGain.gain.setValueAtTime(targetVol * 0.55, now + 0.55);
+        this.musicGain.gain.linearRampToValueAtTime(targetVol, now + 0.85);
+      }
+
+      if (style === "focus") {
+        // Soft harmonic double chime for Focus
+        this._scheduleTone(ctx, { freq: 523.25, start: now + 0.03, dur: 0.28, gain: 0.22, wave: "sine" });
+        this._scheduleTone(ctx, { freq: 659.25, start: now + 0.24, dur: 0.36, gain: 0.20, wave: "sine" });
+      } else {
+        // Distinct 3-pulse cue for Gym / Run (clearly audible over energetic tracks)
+        this._scheduleTone(ctx, { freq: 880, start: now + 0.02, dur: 0.14, gain: 0.32, wave: "triangle" });
+        this._scheduleTone(ctx, { freq: 880, start: now + 0.20, dur: 0.14, gain: 0.32, wave: "triangle" });
+        this._scheduleTone(ctx, { freq: 1174.66, start: now + 0.38, dur: 0.24, gain: 0.36, wave: "triangle" });
+      }
+    }
+
+    _scheduleTone(ctx, { freq, start, dur, gain, wave }) {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, start);
+
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.exponentialRampToValueAtTime(gain, start + 0.02);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(env);
+      env.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    }
+
+    _updateMediaSession(track, activityLabel) {
+      if (typeof navigator === "undefined" || !("mediaSession" in navigator)) {
+        return;
+      }
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.artist,
+          album: activityLabel ? `Second Wave — ${activityLabel}` : "Second Wave",
+        });
+        navigator.mediaSession.setActionHandler("play", () => this.resume());
+        navigator.mediaSession.setActionHandler("pause", () => this.pause());
+        navigator.mediaSession.setActionHandler("nexttrack", () => {
+          if (typeof this.onNextTrack === "function") this.onNextTrack();
+        });
+      } catch (_err) {
+        // Some browsers partially support MediaSession
+      }
+    }
+
+    setWakeLockNeeded(needed) {
+      this._wantWakeLock = Boolean(needed);
+      if (this._wantWakeLock) {
+        this._acquireWakeLock();
+      } else {
+        this._releaseWakeLock();
+      }
+    }
+
+    async _acquireWakeLock() {
+      if (this._wakeLock || typeof navigator === "undefined" || !("wakeLock" in navigator)) {
+        return;
+      }
+      try {
+        this._wakeLock = await navigator.wakeLock.request("screen");
+        this._wakeLock.addEventListener("release", () => {
+          this._wakeLock = null;
+        });
+      } catch (_err) {
+        // Non-fatal: browser may deny wake lock if battery saver or backgrounded
+      }
+    }
+
+    async _releaseWakeLock() {
+      if (!this._wakeLock) return;
+      try {
+        await this._wakeLock.release();
+      } catch (_err) {
+        // ignore
+      }
+      this._wakeLock = null;
+    }
+  }
+
+  root.SecondWaveAudioEngine = AudioEngine;
+})(typeof globalThis !== "undefined" ? globalThis : this);
