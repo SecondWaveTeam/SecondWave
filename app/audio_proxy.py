@@ -24,6 +24,11 @@ ALLOWED_HOST_SUFFIXES: tuple[str, ...] = (
     ".audius.co",
 )
 
+# Storage CDN hosts reachable only via redirect from a trusted provider host
+ALLOWED_REDIRECT_HOST_SUFFIXES: tuple[str, ...] = (
+    ".r2.cloudflarestorage.com",
+)
+
 ALLOWED_BINARY_CONTENT_TYPES: frozenset[str] = frozenset({"application/octet-stream"})
 
 REDIRECT_STATUS_CODES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
@@ -46,16 +51,21 @@ def _is_ip_literal(hostname: str) -> bool:
     return True
 
 
-def is_allowed_audio_host(hostname: str) -> bool:
+def is_allowed_audio_host(hostname: str, *, allow_redirect_hosts: bool = False) -> bool:
     host = hostname.strip().lower().rstrip(".")
     if not host or _is_ip_literal(host):
         return False
     if host in ALLOWED_EXACT_HOSTS:
         return True
-    return any(host.endswith(suffix) and len(host) > len(suffix) for suffix in ALLOWED_HOST_SUFFIXES)
+    suffixes = (
+        ALLOWED_HOST_SUFFIXES + ALLOWED_REDIRECT_HOST_SUFFIXES
+        if allow_redirect_hosts
+        else ALLOWED_HOST_SUFFIXES
+    )
+    return any(host.endswith(suffix) and len(host) > len(suffix) for suffix in suffixes)
 
 
-def validate_audio_url(url: str) -> str:
+def validate_audio_url(url: str, *, allow_redirect_hosts: bool = False) -> str:
     candidate = (url or "").strip()
     if not candidate:
         raise InvalidAudioUrlError("Не указан URL аудиопотока.", status_code=400)
@@ -86,7 +96,7 @@ def validate_audio_url(url: str) -> str:
         )
 
     hostname = parsed.hostname or ""
-    if not is_allowed_audio_host(hostname):
+    if not is_allowed_audio_host(hostname, allow_redirect_hosts=allow_redirect_hosts):
         raise InvalidAudioUrlError(
             "Хост аудиопотока не входит в список разрешённых провайдеров.",
             status_code=403,
@@ -125,7 +135,7 @@ async def open_audio_stream(
                     "Аудиопоток вернул некорректный редирект. Попробуйте ещё раз."
                 )
             next_url = urljoin(current_url, location)
-            current_url = validate_audio_url(next_url)
+            current_url = validate_audio_url(next_url, allow_redirect_hosts=True)
             continue
 
         break

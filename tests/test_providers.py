@@ -530,6 +530,38 @@ def test_audio_proxy_follows_allowed_audius_redirect() -> None:
     assert resp.headers["cache-control"] == "no-store"
 
 
+def test_audio_proxy_follows_two_hop_audius_r2_redirect() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.audius.co":
+            return httpx.Response(
+                302,
+                headers={"location": "https://creatornode.audius.co/tracks/cidstream/abc"},
+            )
+        if request.url.host == "creatornode.audius.co":
+            return httpx.Response(
+                307,
+                headers={"location": "https://validator.abc123.r2.cloudflarestorage.com/blob/track.mp3"},
+            )
+        if request.url.host == "validator.abc123.r2.cloudflarestorage.com":
+            return httpx.Response(200, content=b"r2-mp3-stream", headers={"content-type": "audio/mpeg"})
+        return httpx.Response(500)
+
+    client, async_clients = _build_test_client(audio_handler=handler)
+    try:
+        with client:
+            resp = client.get(
+                "/api/audio",
+                params={"url": "https://api.audius.co/v1/tracks/agVo1/stream"},
+            )
+    finally:
+        for ac in async_clients:
+            asyncio.run(ac.aclose())
+
+    assert resp.status_code == 200
+    assert resp.content == b"r2-mp3-stream"
+    assert resp.headers["cache-control"] == "no-store"
+
+
 @pytest.mark.parametrize(
     ("bad_url", "expected_status"),
     [
@@ -545,6 +577,7 @@ def test_audio_proxy_follows_allowed_audius_redirect() -> None:
         ("https://169.254.169.254/latest/meta-data/", 403),
         ("https://localhost/audio.mp3", 403),
         ("https://prod-1.storage.jamendo.com:8443/a.mp3", 403),
+        ("https://validator.abc123.r2.cloudflarestorage.com/track.mp3", 403),
     ],
 )
 def test_audio_proxy_rejects_ssrf_urls(bad_url: str, expected_status: int) -> None:
