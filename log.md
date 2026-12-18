@@ -1,0 +1,58 @@
+# Журнал действий агента — Second Wave (18.12.2026)
+
+Ветка: `feat/mvp-frontend-and-deploy` (ответвлена от `feat/mvp-backend` @ `230bf9c`).
+
+## Хронология выполненных действий
+
+1. **11:40 — Подготовка окружения и клонирование репозитория**
+   - Проверен рабочий контур проекта (`03_proj/DiplomNavigator/hub.md`, локальные каталоги).
+   - Склонирован репозиторий `https://github.com/SecondWaveTeam/SecondWave` (ветка `feat/mvp-backend`) в `F:\antigravity\SecondWave`.
+   - Прочитаны `AGENTS.md`, `docs/tasks.md`, `docs/architecture.md`, `docs/plan.md`, `docs/test_plan.md`, `app/main.py`, `app/models.py`, `app/activities.py`.
+   - Создана ветка `feat/mvp-frontend-and-deploy`.
+   - Запущен базовый прогон существующих тестов: `uv run --with-requirements requirements.txt pytest -v tests/` → **48 passed**.
+
+2. **11:42 — Реализация T-04 (Web Audio движок и таймеры)**
+   - Создан `app/static/timers.js`: классы `FocusTimer` (`25/5`, `50/10`, автопереключение циклов), `GymRestTimer` (`60 / 90 / 120 с`), `RunIntervalTimer` (`1/1`, `3/1`, `5/1` + ручной ввод с `validateRunIntervals` + общий отсчёт пробежки), коррекция дрейфа по `Date.now()`.
+   - Создан `app/static/audio-engine.js`: единый `AudioContext` + `<audio crossorigin="anonymous">` через `/api/audio?url=...`, синтез сигналов таймера (`focus` мягкий двойной синус, `gym`/`run` 3-импульсный сигнал) с ограниченным ducking и гарантированным возвратом громкости, генератор коричневого шума (выключен по умолчанию), `MediaSession API`, `Screen Wake Lock`.
+
+3. **11:44 — Реализация T-05 (Один экран Second Wave и статика в FastAPI)**
+   - Обновлён `app/main.py`: подключена раздача `app/static` (`/static` + `GET /`) и добавлен `GET /api/health`.
+   - Созданы `app/static/index.html`, `app/static/styles.css`, `app/static/app.js`: выбор 3 занятий, BPM-пресеты Бега, таймеры всех 3 режимов, клиентское состояние сессии только в памяти вкладки (`playedTrackIds` → `exclude_ids`), обязательная атрибуция `FR-006`, модальное подтверждение смены занятия `FR-005`, предупреждение Wake Lock `FR-004`, строгий баннер ошибок `FR-007`.
+
+4. **11:45 — Реализация технической части T-06 (тесты, деплой, документация курса)**
+   - Создан `tests/test_p1.py`: проверки `/api/health`, раздачи статики, отсутствия секретов/Google-трекеров/Яндекса/`localStorage`, наличия элементов `FR-001`–`FR-007`, сквозной дедупликации и `409 queue_exhausted`, а также JS-юнит-тесты `timers.js` через Node.js.
+   - Созданы `Dockerfile` (Python 3.12-slim, `USER appuser`, `--no-access-log`), `.dockerignore`, `amvera.yml`.
+   - Созданы `docs/deploy.md`, `docs/ai-feature.md`, `docs/research/mobile-audio.md`; обновлены статусы в `docs/tasks.md`.
+   - Первый прогон `pytest` поймал упоминание слова `localStorage` в шапке комментария `app/static/app.js` — комментарий исправлен, повторный прогон `pytest -v tests/` → **53 passed**, `node --check` → **PASS**.
+
+5. **11:48 — Безопасность и фиксация коммитов T-04, T-05, T-06**
+   - Создан `docs/security-checklist.md` и добавлен раздел `## Безопасность` в `AGENTS.md`.
+   - Повторно прогнаны тесты: **53 passed**.
+   - Сделаны коммиты:
+     - `4037756` — `feat(frontend): implement Web Audio engine, timers, and single-screen UI (T-04, T-05)`
+     - `03450db` — `feat(deploy,tests): add P1 tests, deploy configs, and security/course docs (T-06)`
+
+6. **11:53 — Проверка `amvera.yml` и локальный запуск сервера**
+   - Сверена схема `amvera.yml` с документацией `docs.amvera.ru` (`meta`, `build.requirementsPath`, `run.command`, `run.containerPort`).
+   - Проверен `requirements.txt` (`fastapi`, `uvicorn`, `httpx`, `python-dotenv`, `pytest`).
+   - Запущен локальный `uvicorn` на `http://127.0.0.1:8000` для ручной прогонки пользователем.
+
+7. **12:01 — Исправление живого бага 2-хопового редиректа Audius → Cloudflare R2**
+   - Выявлена причина `403 invalid_audio_url` при стриминге Audius: цепочка `api.audius.co` (`302`) → `creatornode.audius.co` (`307`) → `validator.<id>.r2.cloudflarestorage.com` (`200 audio/mpeg`).
+   - Обновлён `app/audio_proxy.py`: добавлен `ALLOWED_REDIRECT_HOST_SUFFIXES = (".r2.cloudflarestorage.com",)` только для шагов редиректа (`allow_redirect_hosts=True`); прямые клиентские запросы к R2 по-прежнему блокируются (`403`).
+   - В `tests/test_providers.py` добавлены регрессионные тесты `test_audio_proxy_follows_two_hop_audius_r2_redirect` и кейс блокировки прямого R2-запроса (`403`).
+   - Прогон `pytest -v tests/` → **55 passed**.
+   - Коммит `b2b29dd` — `fix(audio-proxy): allow 2-hop Audius redirect to Cloudflare R2 storage while blocking direct R2 requests`.
+   - Локальный сервер перезапущен, пользователь подтвердил успешное воспроизведение.
+
+8. **12:04 — Остановка сервера и добавление перемотки трека (ползунок)**
+   - Остановлен фоновый процесс локального `uvicorn`.
+   - В `app/static/index.html`, `styles.css`, `audio-engine.js`, `app.js` добавлен интерактивный `<input type="range" id="seek-slider">`, метод `seekTo(seconds)` и обработчик `MediaSession` `seekto`.
+   - Добавлена проверка `#seek-slider` в `tests/test_p1.py`.
+   - Прогоны `node --check` и `pytest -v tests/` → **55 passed**.
+   - Коммит `478481c` — `feat(frontend): add interactive seek slider and MediaSession seekto support`.
+
+9. **12:09 — Инструкция по 5 пользовательским прогонам, журнал и публикация ветки**
+   - Создана инструкция `docs/research/user-testing-guide.md` для проведения 5 сравнительных пользовательских прогонов (`T-07`).
+   - Создан данный файл `log.md`.
+   - Подготовлены коммит и `git push -u origin feat/mvp-frontend-and-deploy`, затем запуск развёртывания на Amvera через браузер.
