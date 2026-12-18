@@ -133,6 +133,7 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
     assert "Сбросить таймер и переключить занятие?" in html
     assert 'id="track-attribution"' in html
     assert 'id="track-link"' in html
+    assert 'id="seek-slider"' in html
     assert 'id="error-banner"' in html
 
 

@@ -70,7 +70,17 @@
       </div>
 
       <div class="progress-wrap">
-        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <input
+          type="range"
+          id="seek-slider"
+          class="seek-slider"
+          min="0"
+          max="1000"
+          step="1"
+          value="0"
+          aria-label="Перемотка трека"
+          disabled
+        />
         <div class="progress-times">
           <span id="time-current">00:00</span>
           <span id="time-total">00:00</span>

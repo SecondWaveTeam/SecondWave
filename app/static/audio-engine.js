@@ -193,6 +193,13 @@
       this.audio.pause();
     }
 
+    seekTo(seconds) {
+      const dur = this.audio.duration;
+      if (!Number.isFinite(dur) || dur <= 0) return;
+      const clamped = Math.max(0, Math.min(dur, Number(seconds) || 0));
+      this.audio.currentTime = clamped;
+    }
+
     stopAll() {
       this.audio.pause();
       this.audio.removeAttribute("src");
@@ -270,6 +277,11 @@
         navigator.mediaSession.setActionHandler("pause", () => this.pause());
         navigator.mediaSession.setActionHandler("nexttrack", () => {
           if (typeof this.onNextTrack === "function") this.onNextTrack();
+        });
+        navigator.mediaSession.setActionHandler("seekto", (details) => {
+          if (details && typeof details.seekTime === "number") {
+            this.seekTo(details.seekTime);
+          }
         });
       } catch (_err) {
         // Some browsers partially support MediaSession

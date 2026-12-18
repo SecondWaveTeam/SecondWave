@@ -28,6 +28,7 @@
     currentTrack: null,
     playedTrackIds: new Set(),
     pendingSwitchActivity: null,
+    seeking: false,
   };
 
   // DOM elements
@@ -51,7 +52,7 @@
     trackAttribution: document.getElementById("track-attribution"),
     trackLicense: document.getElementById("track-license"),
     trackLink: document.getElementById("track-link"),
-    progressFill: document.getElementById("progress-fill"),
+    seekSlider: document.getElementById("seek-slider"),
     timeCurrent: document.getElementById("time-current"),
     timeTotal: document.getElementById("time-total"),
     btnPlayPause: document.getElementById("btn-play-pause"),
@@ -359,7 +360,9 @@
     els.trackTitle.textContent = "Выберите занятие и нажмите «Запустить поток»";
     els.trackArtist.textContent = "—";
     els.trackAttribution.classList.add("hidden");
-    els.progressFill.style.width = "0%";
+    state.seeking = false;
+    els.seekSlider.value = "0";
+    els.seekSlider.disabled = true;
     els.timeCurrent.textContent = "00:00";
     els.timeTotal.textContent = "00:00";
   }
@@ -585,14 +588,52 @@
     els.confirmModal.classList.add("hidden");
   });
 
-  // Audio progress updater
+  // Audio seek slider & progress updater
+  els.seekSlider.addEventListener("pointerdown", () => {
+    state.seeking = true;
+  });
+
+  els.seekSlider.addEventListener("input", () => {
+    state.seeking = true;
+    const dur = els.audioEl.duration;
+    if (Number.isFinite(dur) && dur > 0) {
+      const targetSec = (Number(els.seekSlider.value) / 1000) * dur;
+      els.timeCurrent.textContent = formatClock(targetSec);
+    }
+  });
+
+  const commitSeek = () => {
+    const dur = els.audioEl.duration;
+    if (Number.isFinite(dur) && dur > 0) {
+      const targetSec = (Number(els.seekSlider.value) / 1000) * dur;
+      audio.seekTo(targetSec);
+    }
+    state.seeking = false;
+  };
+
+  els.seekSlider.addEventListener("change", commitSeek);
+  els.seekSlider.addEventListener("pointerup", () => {
+    if (state.seeking) commitSeek();
+  });
+
+  els.audioEl.addEventListener("loadedmetadata", () => {
+    const dur = els.audioEl.duration;
+    if (Number.isFinite(dur) && dur > 0) {
+      els.seekSlider.disabled = false;
+      els.timeTotal.textContent = formatClock(dur);
+    }
+  });
+
   els.audioEl.addEventListener("timeupdate", () => {
     const cur = els.audioEl.currentTime || 0;
     const dur = els.audioEl.duration;
-    els.timeCurrent.textContent = formatClock(cur);
-    if (Number.isFinite(dur) && dur > 0) {
-      els.timeTotal.textContent = formatClock(dur);
-      els.progressFill.style.width = `${Math.min(100, (cur / dur) * 100)}%`;
+    if (!state.seeking) {
+      els.timeCurrent.textContent = formatClock(cur);
+      if (Number.isFinite(dur) && dur > 0) {
+        els.seekSlider.disabled = false;
+        els.timeTotal.textContent = formatClock(dur);
+        els.seekSlider.value = String(Math.round(Math.min(1, cur / dur) * 1000));
+      }
     }
   });
 
