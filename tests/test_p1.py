@@ -1,0 +1,278 @@
+"""P1 end-to-end API, static UI security, and timer unit tests (T-04..T-06)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+from fastapi.testclient import TestClient
+import httpx
+import pytest
+
+from app.main import create_app
+from app.providers.audius import AudiusProvider
+from app.providers.jamendo import JamendoProvider
+from app.services import TrackService
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+STATIC_DIR = ROOT / "app" / "static"
+
+
+def _load_fixture(name: str) -> dict:
+    return json.loads((FIXTURES_DIR / name).read_text(encoding="utf-8"))
+
+
+def _make_mocked_client() -> TestClient:
+    jamendo_fixture = _load_fixture("jamendo_focus.json")
+    audius_fixtures = {
+        "gym": _load_fixture("audius_gym.json"),
+        "easy": _load_fixture("audius_run_easy.json"),
+        "medium": _load_fixture("audius_run_medium.json"),
+        "fast": _load_fixture("audius_run_fast.json"),
+    }
+
+    def jamendo_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=jamendo_fixture)
+
+    def audius_handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        if "bpm_min" in params:
+            bpm_min = int(params["bpm_min"])
+            if bpm_min == 145:
+                payload = audius_fixtures["easy"]
+            elif bpm_min == 160:
+                payload = audius_fixtures["medium"]
+            else:
+                payload = audius_fixtures["fast"]
+        else:
+            payload = audius_fixtures["gym"]
+        return httpx.Response(200, json=payload)
+
+    app = create_app()
+    jamendo_http = httpx.AsyncClient(transport=httpx.MockTransport(jamendo_handler))
+    audius_http = httpx.AsyncClient(transport=httpx.MockTransport(audius_handler))
+    service = TrackService(
+        providers={
+            "jamendo": JamendoProvider(client_id="secret-jamendo-test-key", client=jamendo_http),
+            "audius": AudiusProvider(client=audius_http),
+        }
+    )
+    app.dependency_overrides[app.state.get_track_service_dep] = lambda: service
+    return TestClient(app)
+
+
+def test_health_and_static_assets_served() -> None:
+    with _make_mocked_client() as client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok"}
+
+        index = client.get("/")
+        assert index.status_code == 200
+        assert "Second Wave" in index.text
+        assert "/static/timers.js" in index.text
+        assert "/static/audio-engine.js" in index.text
+        assert "/static/app.js" in index.text
+        assert "/static/styles.css" in index.text
+
+        for asset in ("timers.js", "audio-engine.js", "app.js", "styles.css"):
+            resp = client.get(f"/static/{asset}")
+            assert resp.status_code == 200
+            assert len(resp.text) > 100
+
+
+def test_frontend_has_no_secrets_trackers_or_yandex_refs() -> None:
+    forbidden = (
+        "JAMENDO_CLIENT_ID",
+        "secret-jamendo-test-key",
+        "fonts.googleapis.com",
+        "googletagmanager.com",
+        "google-analytics.com",
+        "music.yandex.ru",
+        "yandex-music",
+        "localStorage",
+    )
+    for path in STATIC_DIR.iterdir():
+        if not path.is_file():
+            continue
+        content = path.read_text(encoding="utf-8")
+        for token in forbidden:
+            assert token not in content, f"Forbidden token {token!r} found in {path.name}"
+
+
+def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    # FR-001: 3 activities + Run BPM presets
+    for marker in (
+        'data-activity="focus"',
+        'data-activity="gym"',
+        'data-activity="run"',
+        'data-bpm="easy"',
+        'data-bpm="medium"',
+        'data-bpm="fast"',
+    ):
+        assert marker in html
+    # FR-004: Timers & brown noise & pause warning
+    for marker in (
+        'data-work="25" data-break="5"',
+        'data-work="50" data-break="10"',
+        'data-sec="60"',
+        'data-sec="90"',
+        'data-sec="120"',
+        'data-run="1" data-walk="1"',
+        'data-run="3" data-walk="1"',
+        'data-run="5" data-walk="1"',
+        'id="noise-volume"',
+        'id="pause-warning"',
+    ):
+        assert marker in html
+    # FR-005, FR-006, FR-007: Confirmation modal, CC-BY attribution, strict error banner
+    assert "Сбросить таймер и переключить занятие?" in html
+    assert 'id="track-attribution"' in html
+    assert 'id="track-link"' in html
+    assert 'id="error-banner"' in html
+
+
+def test_p1_end_to_end_session_flow_dedup_and_exhaustion() -> None:
+    with _make_mocked_client() as client:
+        acts = client.get("/api/activities")
+        assert acts.status_code == 200
+        ids = [a["activity"] for a in acts.json()["activities"]]
+        assert ids == ["focus", "gym", "run"]
+
+        # Focus: verify CC-BY attribution fields and zero duplicates on refill
+        first = client.post("/api/tracks", json={"activity": "focus", "limit": 5})
+        assert first.status_code == 200
+        first_tracks = first.json()["tracks"]
+        assert len(first_tracks) == 5
+        for tr in first_tracks:
+            assert tr["provider"] == "jamendo"
+            assert tr["artist"] and tr["title"]
+            assert tr["track_url"].startswith("https://")
+            assert "secret-jamendo-test-key" not in json.dumps(tr)
+
+        seen = [tr["id"] for tr in first_tracks]
+        second = client.post(
+            "/api/tracks",
+            json={"activity": "focus", "exclude_ids": seen, "limit": 50},
+        )
+        assert second.status_code == 200
+        second_tracks = second.json()["tracks"]
+        second_ids = [tr["id"] for tr in second_tracks]
+        assert set(seen).isdisjoint(set(second_ids))
+
+        # Exhausting all unique tracks returns 409 queue_exhausted (FR-007)
+        all_seen = seen + second_ids
+        exhausted = client.post(
+            "/api/tracks",
+            json={"activity": "focus", "exclude_ids": all_seen, "limit": 5},
+        )
+        assert exhausted.status_code == 409
+        err = exhausted.json()["error"]
+        assert err["code"] == "queue_exhausted"
+        assert "new_session" in err["actions"]
+
+        # Gym and Run BPM presets work cleanly
+        gym = client.post("/api/tracks", json={"activity": "gym", "limit": 5})
+        assert gym.status_code == 200
+        assert len(gym.json()["tracks"]) > 0
+
+        for preset in ("easy", "medium", "fast"):
+            run = client.post(
+                "/api/tracks",
+                json={"activity": "run", "bpm_preset": preset, "limit": 5},
+            )
+            assert run.status_code == 200
+            assert run.json()["bpm_preset"] == preset
+            assert len(run.json()["tracks"]) > 0
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS timer unit tests")
+def test_js_timers_logic_with_drift_correction_and_validation() -> None:
+    timers_path = (STATIC_DIR / "timers.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const {{
+  formatClock,
+  validateRunIntervals,
+  FocusTimer,
+  GymRestTimer,
+  RunIntervalTimer,
+}} = require({json.dumps(timers_path)});
+
+// 1. formatClock
+assert.strictEqual(formatClock(0), '00:00');
+assert.strictEqual(formatClock(65), '01:05');
+assert.strictEqual(formatClock(3661), '01:01:01');
+
+// 2. FocusTimer 25/5 & 50/10 auto-cycling with drift-corrected Date.now()
+let now = 1000000;
+const focusCues = [];
+const ft = new FocusTimer({{ workMin: 25, breakMin: 5, now: () => now, onCue: (e) => focusCues.push(e) }});
+assert.strictEqual(ft.getSnapshot().formatted, '25:00');
+ft.start();
+now += 25 * 60 * 1000 + 2000; // 2s overshoot simulating throttled tab
+let snap = ft.tick();
+assert.strictEqual(snap.phase, 'break');
+assert.strictEqual(snap.completedWorkCycles, 1);
+assert.strictEqual(focusCues.length, 1);
+assert.strictEqual(focusCues[0].phase, 'break');
+assert(Math.abs(snap.remainingSec - (5 * 60 - 2)) < 0.01);
+
+now += 5 * 60 * 1000; // finish break -> back to work
+snap = ft.tick();
+assert.strictEqual(snap.phase, 'work');
+assert.strictEqual(focusCues.length, 2);
+
+ft.setPreset(50, 10);
+assert.strictEqual(ft.getSnapshot().formatted, '50:00');
+assert.strictEqual(ft.isActive(), false);
+
+// 3. GymRestTimer 60 / 90 / 120 sec
+const gymCues = [];
+const gt = new GymRestTimer({{ now: () => now, onCue: (e) => gymCues.push(e) }});
+gt.start(60);
+now += 30 * 1000;
+assert.strictEqual(gt.tick().formatted, '00:30');
+now += 31 * 1000;
+const gDone = gt.tick();
+assert.strictEqual(gDone.running, false);
+assert.strictEqual(gDone.formatted, '00:00');
+assert.strictEqual(gymCues.length, 1);
+assert.strictEqual(gymCues[0].durationSec, 60);
+
+// 4. RunIntervalTimer presets + custom validation + total elapsed
+assert.strictEqual(validateRunIntervals(0, 1).ok, false);
+assert.strictEqual(validateRunIntervals(-2, 1).ok, false);
+assert.strictEqual(validateRunIntervals(3, 0).ok, false);
+assert.strictEqual(validateRunIntervals('abc', 1).ok, false);
+assert.strictEqual(validateRunIntervals(200, 1).ok, false);
+assert.strictEqual(validateRunIntervals(4, 2).ok, true);
+
+const runCues = [];
+const rt = new RunIntervalTimer({{ runMin: 3, walkMin: 1, now: () => now, onCue: (e) => runCues.push(e) }});
+rt.start();
+now += 3 * 60 * 1000;
+let rSnap = rt.tick();
+assert.strictEqual(rSnap.phase, 'walk');
+assert.strictEqual(rSnap.formattedElapsed, '03:00');
+assert.strictEqual(runCues[0].phase, 'walk');
+now += 1 * 60 * 1000;
+rSnap = rt.tick();
+assert.strictEqual(rSnap.phase, 'run');
+assert.strictEqual(rSnap.completedIntervals, 1);
+assert.strictEqual(rSnap.formattedElapsed, '04:00');
+
+console.log('ALL_JS_TIMER_TESTS_PASSED');
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node timer tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_TIMER_TESTS_PASSED" in res.stdout
