@@ -1,7 +1,7 @@
 # ADR-0004: Без отдельной БД в P1 (JSON-конфиг + память FastAPI)
 
 - **Date:** 2026-12-02
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0007](0007-stateless-backend-and-browser-session.md)
 
 ## Context
 
