@@ -42,7 +42,7 @@
 
 **Готово, когда:** сервис запускается локально; `GET /api/activities` отдаёт 3 типизированных режима; `pytest tests/test_models.py` подтверждает строгую валидацию Union-моделей (вкл. отклонение неизвестных занятий и `bpm_preset` вне `run`).
 
-**Зависит от:** T-01 (подтверждённые параметры фильтров). **Требования:** FR-001, FR-002, ADR-0001, ADR-0004.
+**Зависит от:** T-01 (подтверждённые параметры фильтров). **Требования:** FR-001, FR-002, ADR-0001, ADR-0007.
 
 ---
 
@@ -56,16 +56,16 @@
 
 Подключить stateless ручку `POST /api/tracks` (фильтрует выдачу по `exclude_ids`, возвращает пачку уникальных треков и логирует `tracks_fetched` / `tracks_error` без IP и секретов) и no-cache прокси `GET /api/audio` с `Cache-Control: no-store` и строгим allowlist хостов провайдеров (защита от SSRF). Реализовать строгий режим `FR-007`: при ошибке провайдера, пустой выдаче или исчерпании уникальных треков (`all(id in exclude_ids)`) возвращать структурированный код ошибки (`catalog_unavailable`, `empty_results`, `queue_exhausted`) без скрытых фоллбэков и без повторов.
 
-**Какие файлы:** `app/providers/base.py`, `app/providers/jamendo.py`, `app/providers/audius.py`, `app/main.py`, `tests/test_providers.py`.
+**Какие файлы:** `app/providers/__init__.py`, `app/providers/base.py`, `app/providers/jamendo.py`, `app/providers/audius.py`, `app/services.py`, `app/errors.py`, `app/audio_proxy.py`, `app/main.py`, `tests/test_providers.py`.
 
 **Готово, когда:** `pytest tests/test_providers.py` на замоканных ответах подтверждает фильтры, обязательную CC-BY ссылку для Jamendo, исключение всех `exclude_ids`, строгие коды ошибок `FR-007`, `no-store` + allowlist для `/api/audio` и отсутствие утечки `JAMENDO_CLIENT_ID` в ответах и логах.
 
-**Зависит от:** T-01, T-02. **Требования:** FR-002, FR-003, FR-006, FR-007, ADR-0006.
+**Зависит от:** T-01, T-02. **Требования:** FR-002, FR-003, FR-006, FR-007, ADR-0006, ADR-0007.
 
 **Реализованный контракт API (для `T-04`/`T-05`):**
 - `GET /api/activities` → `200` `{"activities": [FocusConfig, GymConfig, RunConfig]}`.
 - `POST /api/tracks` → `200` `{"activity", "bpm_preset", "tracks": [TrackItem, ...]}` (вход: `{"activity": "focus"|"gym"|"run", "bpm_preset"?: "easy"|"medium"|"fast", "exclude_ids": [...], "limit": 15}`).
-- Единый формат ошибок `{"error": {"code", "message", "actions", "details"}}`: `422 validation_error`, `503 catalog_unavailable` (`actions: ["retry"]`), `404 empty_results` (`["retry", "change_bpm"]` для `run`, `["retry"]` иначе), `409 queue_exhausted` (`["new_session"]`).
+- Единый формат ошибок `{"error": {"code", "message", "actions", "details"}}`: `400`/`403 invalid_audio_url`, `404 not_found`, `404 empty_results` (`["retry", "change_bpm"]` для `run`, `["retry"]` иначе), `409 queue_exhausted` (`["new_session"]`), `422 validation_error`, `500 internal_server_error`, `503 catalog_unavailable` (`actions: ["retry"]`).
 - `GET /api/audio?url=<https-url>` → `200`/`206` стриминг с `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, поддержкой `Range`, проверкой `Content-Type` (`audio/*`, `application/octet-stream`) и HTTPS allowlist хостов провайдеров (проверяется и на редиректах).
 - Автотесты: `pytest -v tests/` → 48 passed (оффлайн, на `tests/fixtures/*.json`). Статика `app/static/` в `app/main.py` ещё не подключена — подключается в `T-05`.
 

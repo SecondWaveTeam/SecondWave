@@ -4,7 +4,7 @@
 
 **Стек:** Python + FastAPI + `httpx` + HTML/CSS/ванильный JS + Web Audio API / `<audio>` (один **stateless** сервис, без БД, без серверных сессий и без авторизации; деплой на **Timeweb Cloud** или **Amvera** в РФ).
 
-**Почему:** Команда уже знает Python и FastAPI (`ADR-0001`), отсутствие БД, аккаунтов и серверных сессий убирает хранение ПДн и утечки памяти (`ADR-0004`, `ADR-0006`), а единый клиентский аудиодвижок на Web Audio API решает главную продуктовую боль — конфликты встроенного таймера и фонового шума с музыкой в одном media-канале.
+**Почему:** Команда уже знает Python и FastAPI (`ADR-0001`), отсутствие БД, аккаунтов и серверных сессий убирает хранение ПДн и утечки памяти (`ADR-0006`, `ADR-0007`), а единый клиентский аудиодвижок на Web Audio API решает главную продуктовую боль — конфликты встроенного таймера и фонового шума с музыкой в одном media-канале.
 
 ---
 
@@ -13,10 +13,10 @@
 | Часть | Технология | Что делает в P1 |
 |---|---|---|
 | **Бэкенд (stateless)** | Python + FastAPI + `httpx` + Pydantic | Отдаёт статику одного экрана, типизированный конфиг 3 занятий (`GET /api/activities`) и пачки уникальных треков (`POST /api/tracks` с фильтрацией по `exclude_ids` от клиента и строгим режимом ошибок `FR-007`). При необходимости проксирует аудиопоток через `GET /api/audio` **без кэширования** (чтобы не передавать IP браузера на зарубежные CDN и соблюсти 152-ФЗ и условия Jamendo). Состояние сессий на сервере не хранится. |
-| **Адаптер каталогов (`TrackProvider`)** | Единый интерфейс на бэкенде | **Фокус → Jamendo API v3** (`vocalinstrumental=instrumental`, `speed`, `fuzzytags`, `groupby=artist_id`, обязательные поля исполнителя, названия и ссылки CC-BY; ключ `JAMENDO_CLIENT_ID` в `.env`).<br>**Зал / Бег → Audius API v1** (`mood=Energizing/Aggressive`, `genre`; для Бега — `bpm_min`/`bpm_max` по 3 пресетам: `145–160`, `160–175`, `175–190+`). |
+| **Адаптер каталогов (`TrackProvider`)** | Единый интерфейс на бэкенде | **Фокус → Jamendo API v3** (`vocalinstrumental=instrumental`, `speed`, `fuzzytags`, `groupby=artist_id`, обязательные поля исполнителя, названия и ссылки CC-BY; ключ `JAMENDO_CLIENT_ID` в `.env`).<br>**Зал / Бег → Audius API v1** (`mood=Energizing/Aggressive`, `genre`; для Бега — `bpm_min`/`bpm_max` по 3 пресетам: `145–160`, `160–175`, `175–190+`; отсеиваются нестримимые/gated треки и треки вне длительности `90–600 с`). |
 | **Фронтенд и аудиодвижок** | HTML + CSS + ванильный JS + Web Audio API + `<audio>` | Один экран для телефона и ПК; держит состояние активной вкладки (выбранное занятие, список прозвучавших `track_ids`, таймер, громкость шума), которое сбрасывается при завершении, смене занятия или закрытии вкладки (`FR-005`). Единый аудиодвижок микширует музыку, сигналы встроенных таймеров и коричневый шум (Фокус) в одном media-канале, поддерживает `MediaSession API`, `Screen Wake Lock` на паузе и отображает исполнителя, название и ссылку на трек (`FR-006`). |
 | **Авторизация** | Отсутствует (`ADR-0006`) | Вход без регистрации, логина, OAuth-токенов и cookie с ПДн. |
-| **Хранение данных** | Без БД и без серверных сессий (`ADR-0004`) | Конфиг 3 занятий типизирован в коде бэкенда; текущая очередь и `played_track_ids` живут в памяти вкладки браузера. |
+| **Хранение данных** | Без БД и без серверных сессий (`ADR-0007`) | Конфиг 3 занятий типизирован в коде бэкенда (`app/activities.py`); текущая очередь и `played_track_ids` живут в памяти вкладки браузера. |
 | **Хостинг** | **Timeweb Cloud** (основной) / **Amvera** | Деплой FastAPI в РФ (доступ без VPN и соблюдение ч. 5 ст. 18 152-ФЗ). |
 
 ---
@@ -48,7 +48,7 @@ sequenceDiagram
 
 ## Типизированная модель данных (Union из 3 режимов)
 
-Отдельной БД и плоских SQL-таблиц в P1 нет (`ADR-0004`). Вместо общих `json`-полей и лишних пустых колонок три режима описываются как **discriminated union** (`FocusConfig | GymConfig | RunConfig` и `FocusTracksRequest | GymTracksRequest | RunTracksRequest` в Pydantic) — у каждого занятия только те поля, которые ему реально принадлежат:
+Отдельной БД и плоских SQL-таблиц в P1 нет (`ADR-0007`). Вместо общих `json`-полей и лишних пустых колонок три режима описываются как **discriminated union** (`FocusConfig | GymConfig | RunConfig` и `FocusTracksRequest | GymTracksRequest | RunTracksRequest` в Pydantic) — у каждого занятия только те поля, которые ему реально принадлежат:
 
 ```mermaid
 classDiagram
@@ -57,19 +57,23 @@ classDiagram
     }
     class FocusConfig {
         +Literal["focus"] activity
+        +str label
         +Literal["jamendo"] provider
         +bool instrumental = true
         +list~PomodoroPreset~ timer_presets
+        +int default_timer_preset_index = 0
         +bool brown_noise_enabled = true
     }
     class GymConfig {
         +Literal["gym"] activity
+        +str label
         +Literal["audius"] provider
         +list~str~ moods
         +list~int~ rest_presets_sec
     }
     class RunConfig {
         +Literal["run"] activity
+        +str label
         +Literal["audius"] provider
         +dict~BpmPreset, BpmRange~ bpm_presets
         +BpmPreset default_bpm = "medium"
@@ -83,6 +87,7 @@ classDiagram
     class TracksRequest {
         <<Union by activity>>
         +list~str~ exclude_ids
+        +int limit = 15
     }
     class FocusTracksRequest {
         +Literal["focus"] activity
@@ -105,8 +110,10 @@ classDiagram
         +str artist
         +str audio_url
         +str track_url
-        +str provider
+        +ProviderId provider
         +str license
+        +int | None duration_sec
+        +float | None bpm
     }
 ```
 
@@ -126,9 +133,10 @@ classDiagram
 - [ADR-0001: Веб-приложение на FastAPI + ванильный JS вместо расширения и SPA](adr/0001-web-app-fastapi-vanilla-js.md) (`Accepted`)
 - [ADR-0002: Изоляция прослушиваний через `yandex-music` и свой `<audio>`-плеер](adr/0002-playback-isolation-via-yandex-music.md) (`Superseded by ADR-0006`)
 - [ADR-0003: Авторизация через OAuth-токен Яндекса в браузере](adr/0003-oauth-token-in-browser.md) (`Superseded by ADR-0006`)
-- [ADR-0004: Без отдельной БД в P1 (JSON-конфиг + память FastAPI)](adr/0004-no-database-in-p1.md) (`Accepted`)
+- [ADR-0004: Без отдельной БД в P1 (JSON-конфиг + память FastAPI)](adr/0004-no-database-in-p1.md) (`Superseded by ADR-0007`)
 - [ADR-0005: Механизм подбора треков под вкус и активность](adr/0005-track-selection-strategy.md) (`Superseded by ADR-0006`)
 - [ADR-0006: Отказ от проксирования Яндекс Музыки и переход к легальному веб-плееру под активности](adr/0006-pivot-to-legal-activity-player.md) (`Accepted`)
+- [ADR-0007: Полностью stateless-бэкенд и хранение состояния сессии в памяти вкладки браузера](adr/0007-stateless-backend-and-browser-session.md) (`Accepted`)
 
 ---
 
