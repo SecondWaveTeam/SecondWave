@@ -17,6 +17,7 @@ class ErrorCode(str, Enum):
     EMPTY_RESULTS = "empty_results"
     QUEUE_EXHAUSTED = "queue_exhausted"
     INVALID_AUDIO_URL = "invalid_audio_url"
+    RATE_LIMITED = "rate_limited"
     VALIDATION_ERROR = "validation_error"
     NOT_FOUND = "not_found"
     INTERNAL_SERVER_ERROR = "internal_server_error"

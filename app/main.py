@@ -30,6 +30,16 @@ from app.models import (
 )
 from app.providers.audius import AudiusProvider
 from app.providers.jamendo import JamendoProvider
+from app.rate_limit import (
+    DEFAULT_AUDIO_RATE_LIMIT_PER_MIN,
+    DEFAULT_TRACKS_RATE_LIMIT_PER_MIN,
+    DEFAULT_TRUSTED_PROXY_HOPS,
+    DEFAULT_WINDOW_SEC,
+    RateLimitExceededError,
+    SlidingWindowRateLimiter,
+    client_key_from_request,
+    parse_rate_limit_env,
+)
 from app.services import TrackService
 
 logger = logging.getLogger("second_wave.app")
@@ -73,6 +83,7 @@ def _error_json(
     message: str,
     actions: list[str] | None = None,
     details: dict | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     payload = ErrorResponse(
         error=ErrorDetail(
@@ -82,18 +93,24 @@ def _error_json(
             details=details,
         )
     )
-    return JSONResponse(status_code=status_code, content=payload.model_dump())
+    return JSONResponse(status_code=status_code, content=payload.model_dump(), headers=headers)
 
 
 def _register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
+        headers = (
+            {"Retry-After": str(exc.retry_after)}
+            if isinstance(exc, RateLimitExceededError)
+            else None
+        )
         return _error_json(
             status_code=exc.status_code,
             code=exc.code,
             message=exc.message,
             actions=exc.actions,
             details=exc.details,
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -180,11 +197,43 @@ def create_app() -> FastAPI:
     )
     _register_exception_handlers(app)
 
+    app.state.tracks_rate_limiter = SlidingWindowRateLimiter(
+        limit=parse_rate_limit_env("RATE_LIMIT_TRACKS_PER_MIN", DEFAULT_TRACKS_RATE_LIMIT_PER_MIN),
+        window_sec=DEFAULT_WINDOW_SEC,
+    )
+    app.state.audio_rate_limiter = SlidingWindowRateLimiter(
+        limit=parse_rate_limit_env("RATE_LIMIT_AUDIO_PER_MIN", DEFAULT_AUDIO_RATE_LIMIT_PER_MIN),
+        window_sec=DEFAULT_WINDOW_SEC,
+    )
+    app.state.trusted_proxy_hops = parse_rate_limit_env(
+        "RATE_LIMIT_TRUSTED_PROXY_HOPS", DEFAULT_TRUSTED_PROXY_HOPS
+    )
+
     def get_track_service(request: Request) -> TrackService:
         return request.app.state.track_service
 
     def get_audio_client(request: Request) -> httpx.AsyncClient:
         return request.app.state.audio_client
+
+    async def enforce_tracks_rate_limit(request: Request) -> None:
+        limiter: SlidingWindowRateLimiter = request.app.state.tracks_rate_limiter
+        key = client_key_from_request(
+            request,
+            trusted_proxy_hops=request.app.state.trusted_proxy_hops,
+        )
+        decision = limiter.check(key)
+        if not decision.allowed:
+            raise RateLimitExceededError(retry_after=decision.retry_after)
+
+    async def enforce_audio_rate_limit(request: Request) -> None:
+        limiter: SlidingWindowRateLimiter = request.app.state.audio_rate_limiter
+        key = client_key_from_request(
+            request,
+            trusted_proxy_hops=request.app.state.trusted_proxy_hops,
+        )
+        decision = limiter.check(key)
+        if not decision.allowed:
+            raise RateLimitExceededError(retry_after=decision.retry_after)
 
     @app.get("/api/health")
     async def healthcheck() -> dict[str, str]:
@@ -194,14 +243,18 @@ def create_app() -> FastAPI:
     async def list_activities() -> ActivitiesResponse:
         return ActivitiesResponse(activities=list(ACTIVITIES))
 
-    @app.post("/api/tracks", response_model=TracksResponse)
+    @app.post(
+        "/api/tracks",
+        response_model=TracksResponse,
+        dependencies=[Depends(enforce_tracks_rate_limit)],
+    )
     async def fetch_tracks(
         body: TracksRequest,
         service: TrackService = Depends(get_track_service),
     ) -> TracksResponse:
         return await service.get_tracks(body)
 
-    @app.get("/api/audio")
+    @app.get("/api/audio", dependencies=[Depends(enforce_audio_rate_limit)])
     async def proxy_audio(
         url: str = Query(..., min_length=1),
         range_header: str | None = Header(default=None, alias="Range"),
