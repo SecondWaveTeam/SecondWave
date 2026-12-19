@@ -28,7 +28,7 @@
       this.masterGain = null;
       this.noiseSource = null;
 
-      this.musicVolume = 0.85;
+      this.musicVolume = 0.7;
       this.noiseVolume = 0; // off by default (FR-004)
       this.currentTrack = null;
       this._wakeLock = null;
@@ -64,6 +64,15 @@
       });
     }
 
+    _toPerceptualGain(linear01) {
+      const clamped = Math.max(0, Math.min(1, Number(linear01) || 0));
+      return clamped * clamped;
+    }
+
+    _musicGainValue() {
+      return this._toPerceptualGain(this.musicVolume);
+    }
+
     async ensureContext() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -73,10 +82,22 @@
         this.ctx = new AudioCtx();
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = 1.0;
-        this.masterGain.connect(this.ctx.destination);
+
+        if (typeof this.ctx.createDynamicsCompressor === "function") {
+          const compressor = this.ctx.createDynamicsCompressor();
+          compressor.threshold.value = -18;
+          compressor.knee.value = 18;
+          compressor.ratio.value = 3;
+          compressor.attack.value = 0.005;
+          compressor.release.value = 0.2;
+          this.masterGain.connect(compressor);
+          compressor.connect(this.ctx.destination);
+        } else {
+          this.masterGain.connect(this.ctx.destination);
+        }
 
         this.musicGain = this.ctx.createGain();
-        this.musicGain.gain.value = this.musicVolume;
+        this.musicGain.gain.value = this._musicGainValue();
         this.musicGain.connect(this.masterGain);
 
         this.noiseGain = this.ctx.createGain();
@@ -96,10 +117,11 @@
     setMusicVolume(value) {
       const clamped = Math.max(0, Math.min(1, Number(value)));
       this.musicVolume = clamped;
+      const gain = this._toPerceptualGain(clamped);
       if (this.musicGain && this.ctx) {
-        this.musicGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.02);
+        this.musicGain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.02);
       } else {
-        this.audio.volume = clamped;
+        this.audio.volume = gain;
       }
     }
 
@@ -224,7 +246,7 @@
       if (!ctx) return;
 
       const now = ctx.currentTime;
-      const targetVol = this.musicVolume;
+      const targetVol = this._musicGainValue();
 
       // Short, bounded ducking with guaranteed restoration
       if (this.musicGain) {

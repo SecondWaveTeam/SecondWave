@@ -27,6 +27,21 @@
     return `${mm}:${ss}`;
   }
 
+  function validateFocusIntervals(workMinRaw, breakMinRaw) {
+    const workMin = Number(workMinRaw);
+    const breakMin = Number(breakMinRaw);
+    if (!Number.isFinite(workMin) || !Number.isFinite(breakMin)) {
+      return { ok: false, error: "Введите положительные числа минут для работы и перерыва." };
+    }
+    if (workMin <= 0 || breakMin <= 0) {
+      return { ok: false, error: "Интервалы работы и перерыва должны быть больше 0 минут." };
+    }
+    if (workMin > 180 || breakMin > 180) {
+      return { ok: false, error: "Интервал не может превышать 180 минут." };
+    }
+    return { ok: true, workMin, breakMin };
+  }
+
   function validateRunIntervals(runMinRaw, walkMinRaw) {
     const runMin = Number(runMinRaw);
     const walkMin = Number(walkMinRaw);
@@ -56,8 +71,12 @@
     }
 
     setPreset(workMin, breakMin) {
-      this.workSec = workMin * 60;
-      this.breakSec = breakMin * 60;
+      const check = validateFocusIntervals(workMin, breakMin);
+      if (!check.ok) {
+        throw new Error(check.error);
+      }
+      this.workSec = Math.round(check.workMin * 60);
+      this.breakSec = Math.round(check.breakMin * 60);
       this.reset();
     }
 
@@ -308,6 +327,7 @@
 
   return {
     formatClock,
+    validateFocusIntervals,
     validateRunIntervals,
     FocusTimer,
     GymRestTimer,

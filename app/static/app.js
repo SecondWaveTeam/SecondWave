@@ -7,6 +7,7 @@
 
   const {
     formatClock,
+    validateFocusIntervals,
     validateRunIntervals,
     FocusTimer,
     GymRestTimer,
@@ -27,9 +28,12 @@
     refilling: false,
     queue: [],
     currentTrack: null,
-    playedTrackIds: new Set(),
+    currentTrackCounted: false,
+    excludedTrackIds: new Set(),
+    playedCount: 0,
     pendingSwitchActivity: null,
     seeking: false,
+    switchingTrack: false,
     consecutiveTrackFailures: 0,
   };
 
@@ -73,6 +77,10 @@
     focusDisplay: document.getElementById("focus-display"),
     focusPhasePill: document.getElementById("focus-phase-pill"),
     focusPresetBtns: Array.from(document.querySelectorAll("#focus-presets .pill-btn")),
+    focusCustomWork: document.getElementById("focus-custom-work"),
+    focusCustomBreak: document.getElementById("focus-custom-break"),
+    btnFocusApply: document.getElementById("btn-focus-apply"),
+    focusCustomError: document.getElementById("focus-custom-error"),
     btnFocusToggle: document.getElementById("btn-focus-toggle"),
     btnFocusReset: document.getElementById("btn-focus-reset"),
     btnTestCueFocus: document.getElementById("btn-test-cue-focus"),
@@ -114,6 +122,11 @@
     },
     onPlayStateChange: (isPlaying) => {
       els.btnPlayPause.textContent = isPlaying ? "Пауза" : "Играть";
+      if (isPlaying && state.currentTrack && !state.currentTrackCounted) {
+        state.currentTrackCounted = true;
+        state.playedCount += 1;
+        renderQueueMeta();
+      }
       updateWakeLockAndPauseNotice();
     },
   });
@@ -225,7 +238,7 @@
   async function requestTracksBatch() {
     const payload = {
       activity: state.activity,
-      exclude_ids: Array.from(state.playedTrackIds),
+      exclude_ids: Array.from(state.excludedTrackIds),
       limit: 15,
     };
     if (state.activity === "run") {
@@ -259,7 +272,7 @@
     try {
       await audio.ensureContext();
       const tracks = await requestTracksBatch();
-      state.queue = tracks.filter((t) => !state.playedTrackIds.has(t.id));
+      state.queue = tracks.filter((t) => !state.excludedTrackIds.has(t.id));
       state.sessionActive = true;
       els.btnStartSession.classList.add("hidden");
       els.btnEndSession.classList.remove("hidden");
@@ -284,7 +297,7 @@
       const tracks = await requestTracksBatch();
       const existingIds = new Set(state.queue.map((t) => t.id));
       const fresh = tracks.filter(
-        (t) => !state.playedTrackIds.has(t.id) && !existingIds.has(t.id)
+        (t) => !state.excludedTrackIds.has(t.id) && !existingIds.has(t.id)
       );
       state.queue.push(...fresh);
       renderQueueMeta();
@@ -299,57 +312,73 @@
     }
   }
 
-  async function playNextTrack() {
+  async function playNextTrack(isAutoSkip = false) {
     if (!state.sessionActive) return;
+    if (state.switchingTrack && !isAutoSkip) return;
+    state.switchingTrack = true;
+    els.btnNextTrack.disabled = true;
     hideError();
 
-    if (state.queue.length === 0) {
-      await refillQueue();
-    }
-
-    if (state.queue.length === 0) {
-      audio.pause();
-      els.btnPlayPause.disabled = true;
-      return;
-    }
-
-    const nextTrack = state.queue.shift();
-    state.currentTrack = nextTrack;
-    state.playedTrackIds.add(nextTrack.id);
-    renderTrack(nextTrack);
-    renderQueueMeta();
-
     try {
-      await audio.playTrack(nextTrack, ACTIVITY_LABELS[state.activity]);
-      state.consecutiveTrackFailures = 0;
-      els.btnPlayPause.disabled = false;
-      els.btnNextTrack.disabled = false;
-    } catch (err) {
-      const isAutoplayBlocked = err && err.name === "NotAllowedError";
-      if (!isAutoplayBlocked) {
-        state.consecutiveTrackFailures += 1;
-        if (
-          state.consecutiveTrackFailures < MAX_CONSECUTIVE_TRACK_FAILURES &&
-          state.queue.length > 0
-        ) {
-          return playNextTrack();
-        }
+      if (state.queue.length === 0) {
+        await refillQueue();
       }
-      showError({
-        title: isAutoplayBlocked
-          ? "Браузер заблокировал автозапуск"
-          : "Не удалось загрузить аудиопоток",
-        message: isAutoplayBlocked
-          ? "Нажмите «Играть» для запуска звука."
-          : "Трек недоступен на стороне каталога. Нажмите «Следующий трек» или «Повторить».",
-        actions: ["retry"],
-      });
-      els.btnPlayPause.disabled = false;
-      els.btnNextTrack.disabled = false;
-    }
 
-    if (state.queue.length <= REFILL_THRESHOLD) {
-      refillQueue();
+      if (state.queue.length === 0) {
+        audio.pause();
+        els.btnPlayPause.disabled = true;
+        els.btnNextTrack.disabled = false;
+        return;
+      }
+
+      const nextTrack = state.queue.shift();
+      state.currentTrack = nextTrack;
+      state.currentTrackCounted = false;
+      state.excludedTrackIds.add(nextTrack.id);
+      renderTrack(nextTrack);
+      renderQueueMeta();
+
+      try {
+        await audio.playTrack(nextTrack, ACTIVITY_LABELS[state.activity]);
+        state.consecutiveTrackFailures = 0;
+        if (!state.currentTrackCounted) {
+          state.currentTrackCounted = true;
+          state.playedCount += 1;
+          renderQueueMeta();
+        }
+        els.btnPlayPause.disabled = false;
+        els.btnNextTrack.disabled = false;
+      } catch (err) {
+        const isAutoplayBlocked = err && err.name === "NotAllowedError";
+        if (!isAutoplayBlocked) {
+          state.consecutiveTrackFailures += 1;
+          if (
+            state.consecutiveTrackFailures < MAX_CONSECUTIVE_TRACK_FAILURES &&
+            state.queue.length > 0
+          ) {
+            return await playNextTrack(true);
+          }
+        }
+        showError({
+          title: isAutoplayBlocked
+            ? "Браузер заблокировал автозапуск"
+            : "Не удалось загрузить аудиопоток",
+          message: isAutoplayBlocked
+            ? "Нажмите «Играть» для запуска звука."
+            : "Трек недоступен на стороне каталога. Нажмите «Следующий трек» или «Повторить».",
+          actions: ["retry"],
+        });
+        els.btnPlayPause.disabled = false;
+        els.btnNextTrack.disabled = false;
+      }
+
+      if (state.queue.length <= REFILL_THRESHOLD) {
+        refillQueue();
+      }
+    } finally {
+      if (!isAutoSkip) {
+        state.switchingTrack = false;
+      }
     }
   }
 
@@ -361,7 +390,10 @@
     state.sessionActive = false;
     state.queue = [];
     state.currentTrack = null;
-    state.playedTrackIds.clear();
+    state.currentTrackCounted = false;
+    state.excludedTrackIds.clear();
+    state.playedCount = 0;
+    state.switchingTrack = false;
     state.consecutiveTrackFailures = 0;
 
     els.noiseVolume.value = "0";
@@ -400,7 +432,7 @@
       els.queueMeta.textContent = "";
       return;
     }
-    els.queueMeta.textContent = `В очереди: ${state.queue.length} · Прослушано: ${state.playedTrackIds.size}`;
+    els.queueMeta.textContent = `В очереди: ${state.queue.length} · Прослушано: ${state.playedCount}`;
   }
 
   // Activity switching with confirmation if timer is active (FR-005)
@@ -441,7 +473,7 @@
     });
     if (state.sessionActive && state.activity === "run") {
       state.queue = [];
-      state.playedTrackIds.clear();
+      state.excludedTrackIds.clear();
       playNextTrack();
     }
   }
@@ -507,9 +539,25 @@
     btn.addEventListener("click", () => {
       els.focusPresetBtns.forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
+      els.focusCustomWork.value = btn.dataset.work;
+      els.focusCustomBreak.value = btn.dataset.break;
+      els.focusCustomError.classList.add("hidden");
       focusTimer.setPreset(Number(btn.dataset.work), Number(btn.dataset.break));
       renderTimers();
     });
+  });
+
+  els.btnFocusApply.addEventListener("click", () => {
+    const check = validateFocusIntervals(els.focusCustomWork.value, els.focusCustomBreak.value);
+    if (!check.ok) {
+      els.focusCustomError.textContent = check.error;
+      els.focusCustomError.classList.remove("hidden");
+      return;
+    }
+    els.focusCustomError.classList.add("hidden");
+    els.focusPresetBtns.forEach((b) => b.classList.remove("active"));
+    focusTimer.setPreset(check.workMin, check.breakMin);
+    renderTimers();
   });
 
   els.btnFocusToggle.addEventListener("click", async () => {

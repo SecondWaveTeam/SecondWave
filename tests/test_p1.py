@@ -119,6 +119,9 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
     for marker in (
         'data-work="25" data-break="5"',
         'data-work="50" data-break="10"',
+        'id="focus-custom-work"',
+        'id="focus-custom-break"',
+        'id="btn-focus-apply"',
         'data-sec="60"',
         'data-sec="90"',
         'data-sec="120"',
@@ -198,6 +201,7 @@ def test_js_timers_logic_with_drift_correction_and_validation() -> None:
 const assert = require('assert');
 const {{
   formatClock,
+  validateFocusIntervals,
   validateRunIntervals,
   FocusTimer,
   GymRestTimer,
@@ -231,6 +235,13 @@ assert.strictEqual(focusCues.length, 2);
 ft.setPreset(50, 10);
 assert.strictEqual(ft.getSnapshot().formatted, '50:00');
 assert.strictEqual(ft.isActive(), false);
+
+assert.strictEqual(validateFocusIntervals(0, 5).ok, false);
+assert.strictEqual(validateFocusIntervals(25, 0).ok, false);
+assert.strictEqual(validateFocusIntervals(200, 5).ok, false);
+assert.strictEqual(validateFocusIntervals(40, 8).ok, true);
+ft.setPreset(40, 8);
+assert.strictEqual(ft.getSnapshot().formatted, '40:00');
 
 // 3. GymRestTimer 60 / 90 / 120 sec
 const gymCues = [];

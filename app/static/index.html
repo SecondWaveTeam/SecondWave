@@ -94,8 +94,8 @@
 
       <div class="slider-row">
         <label for="music-volume">Громкость музыки</label>
-        <input type="range" id="music-volume" min="0" max="100" value="85" />
-        <span class="slider-val" id="music-volume-val">85%</span>
+        <input type="range" id="music-volume" min="0" max="100" value="70" />
+        <span class="slider-val" id="music-volume-val">70%</span>
       </div>
 
       <!-- Brown noise slider (Focus only, off by default) -->
@@ -119,6 +119,18 @@
           <button type="button" class="pill-btn active" data-work="25" data-break="5">25 / 5 мин</button>
           <button type="button" class="pill-btn" data-work="50" data-break="10">50 / 10 мин</button>
         </div>
+        <div class="custom-intervals">
+          <label class="field">
+            <span>Работа (мин)</span>
+            <input type="number" id="focus-custom-work" min="1" max="180" step="1" value="25" />
+          </label>
+          <label class="field">
+            <span>Перерыв (мин)</span>
+            <input type="number" id="focus-custom-break" min="1" max="180" step="1" value="5" />
+          </label>
+          <button type="button" class="btn-ghost" id="btn-focus-apply">Применить</button>
+        </div>
+        <p class="field-error hidden" id="focus-custom-error"></p>
         <div class="timer-controls">
           <button type="button" class="btn-secondary" id="btn-focus-toggle">Старт таймера</button>
           <button type="button" class="btn-ghost" id="btn-focus-reset">Сброс</button>
