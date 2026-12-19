@@ -2,7 +2,7 @@
 
 Основание: [spec.md](spec.md), [architecture.md](architecture.md), [plan.md](plan.md), [ADR-0006](adr/0006-pivot-to-legal-activity-player.md).
 
-Семь задач по истории P1. **Текущий статус:** `T-02`, `T-03`, `T-04` и `T-05` выполнены (stateless FastAPI-бэкенд, клиентский Web Audio движок, 3 встроенных таймера и адаптивный один экран готовы); `T-01` выполнена технически (скрипт, 5 фикстур и отчёт готовы, остаётся ручное прослушивание `D3`); в `T-06` готовы сквозные тесты `tests/test_p1.py`, `Dockerfile`, `amvera.yml`, `docs/deploy.md`, `docs/ai-feature.md` и шаблон `docs/research/mobile-audio.md` — остаются выкладка на Timeweb Cloud / Amvera, проверка РФ-IP (`D1`) и ручная проверка на реальном iPhone (`D2`).
+Семь задач по истории P1. **Текущий статус:** `T-02`, `T-03`, `T-04` и `T-05` выполнены (stateless FastAPI-бэкенд с rate limit, клиентский Web Audio движок с перемоткой и выравниванием громкости, 3 встроенных таймера с ручным вводом в Фокусе и Беге и адаптивный один экран готовы); `T-01` выполнена технически (скрипт, 5 фикстур и сводная таблица `D3` в `catalog-check.md` готовы, остаётся оценка 5 режимов); в `T-06` готовы `README.md`, `SECURITY.md`, `docs/security-checklist.md`, `docs/deploy.md`, `scripts/deploy.sh`, `tests/test_p1.py`, `tests/test_rate_limit.py`, `Dockerfile`, `amvera.yml` и перенос стенда на Amvera `Moscow-1/msc-1` — остаются прогон `D1` (РФ-IP без VPN), ручная проверка `D2` (реальный iPhone) и 1 Playwright E2E-тест; в `T-07` готов гайд `docs/research/user-testing-guide.md`.
 
 ---
 
@@ -56,18 +56,19 @@
 
 Подключить stateless ручку `POST /api/tracks` (фильтрует выдачу по `exclude_ids`, возвращает пачку уникальных треков и логирует `tracks_fetched` / `tracks_error` без IP и секретов) и no-cache прокси `GET /api/audio` с `Cache-Control: no-store` и строгим allowlist хостов провайдеров (защита от SSRF). Реализовать строгий режим `FR-007`: при ошибке провайдера, пустой выдаче или исчерпании уникальных треков (`all(id in exclude_ids)`) возвращать структурированный код ошибки (`catalog_unavailable`, `empty_results`, `queue_exhausted`) без скрытых фоллбэков и без повторов.
 
-**Какие файлы:** `app/providers/__init__.py`, `app/providers/base.py`, `app/providers/jamendo.py`, `app/providers/audius.py`, `app/services.py`, `app/errors.py`, `app/audio_proxy.py`, `app/main.py`, `tests/test_providers.py`.
+**Какие файлы:** `app/providers/__init__.py`, `app/providers/base.py`, `app/providers/jamendo.py`, `app/providers/audius.py`, `app/services.py`, `app/errors.py`, `app/audio_proxy.py`, `app/rate_limit.py`, `app/main.py`, `tests/test_providers.py`, `tests/test_rate_limit.py`.
 
 **Готово, когда:** `pytest tests/test_providers.py` на замоканных ответах подтверждает фильтры, обязательную CC-BY ссылку для Jamendo, исключение всех `exclude_ids`, строгие коды ошибок `FR-007`, `no-store` + allowlist для `/api/audio` и отсутствие утечки `JAMENDO_CLIENT_ID` в ответах и логах.
 
 **Зависит от:** T-01, T-02. **Требования:** FR-002, FR-003, FR-006, FR-007, ADR-0006, ADR-0007.
 
-**Реализованный контракт API (для `T-04`/`T-05`):**
+**Реализованный контракт API:**
+- `GET /api/health` → `200` `{"status": "ok"}`.
 - `GET /api/activities` → `200` `{"activities": [FocusConfig, GymConfig, RunConfig]}`.
-- `POST /api/tracks` → `200` `{"activity", "bpm_preset", "tracks": [TrackItem, ...]}` (вход: `{"activity": "focus"|"gym"|"run", "bpm_preset"?: "easy"|"medium"|"fast", "exclude_ids": [...], "limit": 15}`).
-- Единый формат ошибок `{"error": {"code", "message", "actions", "details"}}`: `400`/`403 invalid_audio_url`, `404 not_found`, `404 empty_results` (`["retry", "change_bpm"]` для `run`, `["retry"]` иначе), `409 queue_exhausted` (`["new_session"]`), `422 validation_error`, `500 internal_server_error`, `503 catalog_unavailable` (`actions: ["retry"]`).
-- `GET /api/audio?url=<https-url>` → `200`/`206` стриминг с `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, поддержкой `Range`, проверкой `Content-Type` (`audio/*`, `application/octet-stream`) и HTTPS allowlist хостов провайдеров (проверяется и на редиректах).
-- Автотесты: `pytest -v tests/` → 48 passed (оффлайн, на `tests/fixtures/*.json`). Статика `app/static/` в `app/main.py` ещё не подключена — подключается в `T-05`.
+- `POST /api/tracks` → `200` `{"activity", "bpm_preset", "tracks": [TrackItem, ...]}` (вход: `{"activity": "focus"|"gym"|"run", "bpm_preset"?: "easy"|"medium"|"fast", "exclude_ids": [...], "limit": 15}`; защищён rate limit).
+- Единый формат ошибок `{"error": {"code", "message", "actions", "details"}}`: `400`/`403 invalid_audio_url`, `404 not_found`, `404 empty_results` (`["retry", "change_bpm"]` для `run`, `["retry"]` иначе), `409 queue_exhausted` (`["new_session"]`), `422 validation_error`, `429 rate_limited` (`Retry-After`, `["retry"]`), `500 internal_server_error`, `503 catalog_unavailable` (`actions: ["retry"]`).
+- `GET /api/audio?url=<https-url>` → `200`/`206` стриминг с `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, поддержкой `Range`, проверкой `Content-Type` (`audio/*`, `application/octet-stream`), rate limit и HTTPS allowlist хостов провайдеров (плюс redirect-only `.r2.cloudflarestorage.com` для 2-го хопа Audius).
+- Статика `app/static/` и `GET /` подключены в `app/main.py` в рамках `T-05`.
 
 ---
 
@@ -76,8 +77,8 @@
 ### T-04 — [x] Реализовать клиентский Web Audio движок и логику встроенных таймеров
 
 **Что сделать:** реализовать модули на ванильном JS:
-- `app/static/audio-engine.js`: `AudioContext` + `<audio>` (`crossOrigin="anonymous"`), синтез звуковых сигналов таймера (мягкий для Фокуса, отчётливый для Зала и Бега) в одном media-канале поверх музыки без паузы и залипания громкости, генератор коричневого шума с независимой громкостью (по умолчанию выключен), `MediaSession API` (Play/Pause/Next, метаданные трека) и `Screen Wake Lock` на паузе;
-- `app/static/timers.js`: чистая логика трёх таймеров — Фокус (`25/5` дефолт и `50/10`, автопереключение циклов без паузы музыки/шума), Зал (отдых `60 / 90 / 120 с`), Бег (пресеты `1/1`, `3/1`, `5/1` мин + ручной ввод «бег / шаг» в минутах + общий отсчёт пробежки).
+- `app/static/audio-engine.js`: `AudioContext` + `<audio>` (`crossOrigin="anonymous"`), перцептивная кривая громкости (`v²`) + мягкий `DynamicsCompressorNode`, синтез звуковых сигналов таймера (мягкий для Фокуса, отчётливый для Зала и Бега) в одном media-канале поверх музыки без паузы и залипания громкости, генератор коричневого шума с независимой громкостью (по умолчанию выключен), перемотка (`seekTo`), `MediaSession API` (Play/Pause/Next/`seekto`, метаданные трека) и `Screen Wake Lock` на паузе;
+- `app/static/timers.js`: чистая логика трёх таймеров — Фокус (`25/5` дефолт, `50/10` и ручной ввод «работа / перерыв», автопереключение циклов без паузы музыки/шума), Зал (отдых `60 / 90 / 120 с`), Бег (пресеты `1/1`, `3/1`, `5/1` мин + ручной ввод «бег / шаг» в минутах + общий отсчёт пробежки).
 
 **Какие файлы:** `app/static/audio-engine.js`, `app/static/timers.js`.
 
@@ -95,11 +96,11 @@
 - для Бега — переключатель 3 BPM-пресетов (по умолчанию `160–175`), пресеты интервалов `1/1`, `3/1`, `5/1` и два поля ввода («бег» и «шаг» в минутах);
 - для Зала — кнопки отдыха `60 / 90 / 120 с` в один тап;
 - для Фокуса — переключатель `25/5` / `50/10` и ползунок фонового шума;
-- плеер (Пауза/Старт, Следующий трек, громкость) + отображение исполнителя, названия и кликабельной ссылки на трек (`FR-006`);
+- плеер (Пауза/Старт, Следующий трек, интерактивный ползунок перемотки `#seek-slider`, громкость) + кнопки «Тест сигнала» во всех режимах + отображение исполнителя, названия и кликабельной ссылки на трек (`FR-006`);
 - подтверждение «Сбросить таймер и переключить занятие?» при смене занятия во время активного таймера (`FR-005`);
-- строгие состояния ошибок (`FR-007`): кнопка «Повторить», предложение сменить BPM при пустой выдаче, «Начать новую сессию» при исчерпании очереди; предупреждение об ограничении мобильного браузера на паузе (`FR-004`).
+- строгие состояния ошибок (`FR-007`) с автопропуском до 2 битых CDN-треков (ошибка на 3-й подряд неудаче), раздельным счётчиком `playedCount` и `excludedTrackIds`, кнопкой «Повторить», предложением сменить BPM при пустой выдаче, «Начать новую сессию» при исчерпании очереди; предупреждение об ограничении мобильного браузера на паузе (`FR-004`).
 
-**Какие файлы:** `app/static/index.html`, `app/static/styles.css`, `app/static/app.js`.
+**Какие файлы:** `app/static/index.html`, `app/static/styles.css`, `app/static/app.js`, `app/main.py` (подключение `GET /`, `/static/*` и `GET /api/health`).
 
 **Готово, когда:** полный путь P1 проходит на ПК и телефоне без перезагрузки страницы; все сценарии приёмки 1–4 из `spec.md` воспроизводятся руками.
 
@@ -117,13 +118,13 @@
 3. Написать и прогнать сквозные тесты (Playwright + замоканные Jamendo/Audius) и интеграционные тесты API по [test_plan.md](test_plan.md).
 4. Проверить задеплоенный MVP на **реальном iPhone (iOS Safari)** в режиме Mute и при блокировке экрана (`D2`), зафиксировать результат в `docs/research/mobile-audio.md`.
 
-**Какие файлы:** `tests/test_p1.py`, `docs/research/mobile-audio.md`, конфиг деплоя (Dockerfile / Caddyfile / systemd — под Timeweb Cloud или Amvera).
+**Какие файлы:** `README.md`, `SECURITY.md`, `tests/test_p1.py`, `tests/test_rate_limit.py`, `Dockerfile`, `.dockerignore`, `amvera.yml`, `scripts/deploy.sh`, `docs/deploy.md`, `docs/security-checklist.md`, `docs/ai-feature.md`, `docs/research/mobile-audio.md`.
 
-**Готово, когда:** сервис открывается по публичной HTTPS-ссылке из РФ без VPN; `D1` и `D2` проверены и зафиксированы; `pytest tests/` и сквозной тест `test_p1.py` проходят.
+**Готово, когда:** сервис открывается по публичной HTTPS-ссылке из РФ без VPN; `D1` и `D2` проверены и зафиксированы; `pytest tests/` и сквозной тест проходят.
 
 **Зависит от:** T-05. **Требования:** FR-001–FR-007, D1, D2, ADR-0006.
 
-**Статус:** автоматизированные тесты `tests/test_p1.py` (API + безопасность статики + юнит-тесты `timers.js`), конфиги деплоя (`Dockerfile`, `.dockerignore`, `amvera.yml`), `docs/deploy.md`, `docs/ai-feature.md` и протокол `docs/research/mobile-audio.md` готовы; задача остаётся открытой до фактической выкладки на РФ-хостинг (Timeweb Cloud / Amvera) и ручной проверки `D1` (РФ-IP без VPN) и `D2` (реальный iPhone).
+**Статус:** готовы `README.md`, `SECURITY.md`, расширенный `docs/security-checklist.md` (11 разделов), `docs/deploy.md`, `scripts/deploy.sh`, оффлайн-тесты (`tests/test_p1.py`, `tests/test_rate_limit.py`), конфиги деплоя (`Dockerfile`, `.dockerignore`, `amvera.yml`) и протокол `docs/research/mobile-audio.md`; хостинг перенесён на Amvera `Moscow-1/msc-1`. Задача остаётся открытой до финального редеплоя актуального релиза, проверки `D1` (РФ-IP без VPN), `D2` (реальный iPhone) и добавления 1 Playwright E2E-теста.
 
 ---
 
@@ -131,8 +132,10 @@
 
 **Что сделать:** провести сравнительный тест на задеплоенном MVP с 5 пользователями (привычный способ запуска и прохождения сессии vs Second Wave: число шагов и время до старта, переключения между приложениями, сбои звука после таймера, доля неподходящих треков в сессии из 10 треков и готовность использовать повторно) + короткие интервью. Зафиксировать результаты и опубликовать релиз на Product Radar.
 
-**Какие файлы:** `docs/research/p1-results.md`; отдельной правкой обновить статусы гипотезы и `D1–D4` в `docs/spec.md`.
+**Какие файлы:** `docs/research/user-testing-guide.md`, `docs/research/p1-results.md`; отдельной правкой обновить статусы гипотезы и `D1–D4` в `docs/spec.md`.
 
 **Готово, когда:** результаты всех 5 прогонов сопоставлены с критериями успеха из `spec.md` (отрицательный или неопределённый результат не скрывается), статусы гипотезы обновлены.
 
 **Зависит от:** T-06. **Требования:** критерии успеха и проверка гипотезы из `spec.md`.
+
+**Статус:** подготовлен гайд `docs/research/user-testing-guide.md`; проведение 5 прогонов и оформление `docs/research/p1-results.md` ждут закрытия `T-06`.

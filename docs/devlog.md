@@ -5,8 +5,7 @@
 ## Хронология выполненных действий
 
 1. **11:40 — Подготовка окружения и клонирование репозитория**
-   - Проверен рабочий контур проекта (`03_proj/DiplomNavigator/hub.md`, локальные каталоги).
-   - Склонирован репозиторий `https://github.com/SecondWaveTeam/SecondWave` (ветка `feat/mvp-backend`) в `F:\antigravity\SecondWave`.
+   - Склонирован репозиторий `https://github.com/SecondWaveTeam/SecondWave` (ветка `feat/mvp-backend`).
    - Прочитаны `AGENTS.md`, `docs/tasks.md`, `docs/architecture.md`, `docs/plan.md`, `docs/test_plan.md`, `app/main.py`, `app/models.py`, `app/activities.py`.
    - Создана ветка `feat/mvp-frontend-and-deploy`.
    - Запущен базовый прогон существующих тестов: `uv run --with-requirements requirements.txt pytest -v tests/` → **48 passed**.
@@ -69,7 +68,8 @@
 
 12. **12:58 — Диагностика и фикс битого трека #1 в Jamendo (`404` на стороне CDN)**
     - После добавления `JAMENDO_CLIENT_ID` и рестарта контейнера `POST /api/tracks` для «Фокуса» заработал (`200 OK`), но первый трек выдачи Jamendo (`2034080`) возвращал `404 Not Found` на `prod-1.storage.jamendo.com`, тогда как треки #2 (`15655`) и #3 (`1593988`) отдавали `206 Partial Content` (`audio/mpeg`) через `/api/audio`.
-    - В `app/static/app.js` добавлен автоматический пропуск до 3 подряд недоступных треков (с разделением `NotAllowedError` и обрыва потока, сохраняя строгий `FR-007` при системном отказе). Проверено `node --check` и `pytest -v tests/` (**55 passed**).
+    - В `app/static/app.js` добавлен автоматический пропуск битых треков (`consecutiveTrackFailures < 3` → до 2 автопропусков, строгая ошибка на 3-й подряд неудаче; с разделением `NotAllowedError` и обрыва потока). Проверено `node --check` и `pytest -v tests/` (**55 passed**). Коммит `da8985e` (на момент записи на Amvera был задеплоен предыдущий коммит `c7a64ed`).
+    - *Обновление (2026-12-19):* проект на Amvera перенесён в российский кластер **`Moscow-1` (`msc-1`)**; журнал перенесён из корня (`log.md`) в `docs/devlog.md`.
 
 
 ### 2026-12-19
