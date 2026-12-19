@@ -2,7 +2,7 @@
 
 Основание: [spec.md](spec.md), [architecture.md](architecture.md), [plan.md](plan.md), [ADR-0006](adr/0006-pivot-to-legal-activity-player.md).
 
-Семь задач по истории P1. **Текущий статус:** `T-02`, `T-03`, `T-04` и `T-05` выполнены (stateless FastAPI-бэкенд с rate limit, клиентский Web Audio движок с перемоткой и выравниванием громкости, 3 встроенных таймера с ручным вводом в Фокусе и Беге и адаптивный один экран готовы); `T-01` выполнена технически (скрипт, 5 фикстур и сводная таблица `D3` в `catalog-check.md` готовы, остаётся оценка 5 режимов); в `T-06` готовы `README.md`, `SECURITY.md`, `docs/security-checklist.md`, `docs/deploy.md`, `scripts/deploy.sh`, `tests/test_p1.py`, `tests/test_rate_limit.py`, `Dockerfile`, `amvera.yml` и перенос стенда на Amvera `Moscow-1/msc-1` — остаются прогон `D1` (РФ-IP без VPN), ручная проверка `D2` (реальный iPhone) и 1 Playwright E2E-тест; в `T-07` готов гайд `docs/research/user-testing-guide.md`.
+Семь задач по истории P1. **Текущий статус:** `T-02`, `T-03`, `T-04` и `T-05` выполнены (stateless FastAPI-бэкенд с rate limit, клиентский Web Audio движок с перемоткой и выравниванием громкости, 3 встроенных таймера с ручным вводом в Фокусе и Беге и адаптивный один экран готовы); `T-01` выполнена технически (скрипт, 5 фикстур и сводная таблица `D3` в `catalog-check.md` готовы, остаётся оценка 5 режимов); в `T-06` готовы `README.md`, `SECURITY.md`, `docs/security-checklist.md`, `docs/deploy.md`, `scripts/deploy.sh`, `tests/test_p1.py`, `tests/test_rate_limit.py`, `Dockerfile`, `amvera.yml` и проверена работа `https://second-wave-dksl.mia0.amvera.tech/` из РФ без VPN — остаются финальный редеплой, ручная проверка `D2` (реальный iPhone) и 1 Playwright E2E-тест; в `T-07` готов гайд `docs/research/user-testing-guide.md`.
 
 ---
 
@@ -124,7 +124,7 @@
 
 **Зависит от:** T-05. **Требования:** FR-001–FR-007, D1, D2, ADR-0006.
 
-**Статус:** готовы `README.md`, `SECURITY.md`, расширенный `docs/security-checklist.md` (11 разделов), `docs/deploy.md`, `scripts/deploy.sh`, оффлайн-тесты (`tests/test_p1.py`, `tests/test_rate_limit.py`), конфиги деплоя (`Dockerfile`, `.dockerignore`, `amvera.yml`) и протокол `docs/research/mobile-audio.md`; хостинг перенесён на Amvera `Moscow-1/msc-1`. Задача остаётся открытой до финального редеплоя актуального релиза, проверки `D1` (РФ-IP без VPN), `D2` (реальный iPhone) и добавления 1 Playwright E2E-теста.
+**Статус:** готовы `README.md`, `SECURITY.md`, расширенный `docs/security-checklist.md` (11 разделов), `docs/deploy.md`, `scripts/deploy.sh`, 73 оффлайн-теста (`tests/test_models.py`, `tests/test_providers.py`, `tests/test_p1.py`, `tests/test_rate_limit.py`), конфиги деплоя (`Dockerfile`, `.dockerignore`, `amvera.yml`) и протокол `docs/research/mobile-audio.md`; стенд `https://second-wave-dksl.mia0.amvera.tech/` (`mia0`) проверен из РФ без VPN. Задача остаётся открытой до финального редеплоя актуального релиза, проверки `D2` (реальный iPhone) и добавления 1 Playwright E2E-теста.
 
 ---
 

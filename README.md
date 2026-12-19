@@ -46,7 +46,7 @@ uv run --with-requirements requirements.txt pytest -v tests/
 ## Документация проекта
 
 - [SECURITY.md](SECURITY.md) — самопроверка безопасности по факту (ключи, вредный ввод, авторизация) и [docs/security-checklist.md](docs/security-checklist.md) — расширенный чек-лист из 11 разделов.
-- [docs/deploy.md](docs/deploy.md) — эксплуатация и выкладка на Amvera (`Moscow-1/msc-1`), скрипт [scripts/deploy.sh](scripts/deploy.sh).
+- [docs/deploy.md](docs/deploy.md) — эксплуатация и выкладка на Amvera (`https://second-wave-dksl.mia0.amvera.tech/`), скрипт [scripts/deploy.sh](scripts/deploy.sh).
 - [docs/spec.md](docs/spec.md) — спецификация MVP (`P1`, требования `FR-001`–`FR-007`, критерии успеха).
 - [docs/architecture.md](docs/architecture.md) и [docs/adr/](docs/adr/) — архитектура и принятые ADR (`ADR-0001`, `ADR-0006`, `ADR-0007`).
 - [docs/ai-feature.md](docs/ai-feature.md) — почему в P1 осознанно используется детерминированный подбор без LLM.

@@ -6,7 +6,7 @@
 
 ## 1. Ключи и секреты
 
-- **Где хранятся:** единственный секрет сервиса — `JAMENDO_CLIENT_ID` (для запросов к Jamendo API v3 в режиме «Фокус»). Локально хранится только в `.env`, на продакшене — в переменных окружения Amvera (`Moscow-1/msc-1`). Владелец ключа — Денис, владелец проекта на Amvera — Максим.
+- **Где хранятся:** единственный секрет сервиса — `JAMENDO_CLIENT_ID` (для запросов к Jamendo API v3 в режиме «Фокус»). Локально хранится только в `.env`, на продакшене — в переменных окружения Amvera (`https://second-wave-dksl.mia0.amvera.tech/`). Владелец ключа — Денис, владелец проекта на Amvera — Максим.
 - **`.env` в `.gitignore`:** да (`.gitignore` содержит `.env`, `.env.*`, `!.env.example`). В `.env.example` лежит только пустое имя переменной `JAMENDO_CLIENT_ID=`.
 - **Проверка истории Git (`git grep` и `git log -p`):** проверено по текущему дереву и всей истории коммитов (`git log -p -S "JAMENDO_CLIENT_ID="`) — реальных ключей и токенов в истории нет; встречаются только заглушки (`<ваш_ключ>`, `...`) в документации.
 - **Видимость в коде браузера и ответах API:**
@@ -49,5 +49,5 @@
 | Утечка `client_id` в `headers.next` Jamendo и логах `httpx` | **Исправлено** | `_RedactSecretsFilter` в `app/main.py`, сырые ответы Jamendo не пробрасываются на клиент; 3 регрессионных теста. |
 | 2-хоповый редирект Audius → Cloudflare R2 в `/api/audio` | **Исправлено** | Добавлен redirect-only allowlist `.r2.cloudflarestorage.com` с блокировкой прямых запросов к R2 (`403`); регрессионный тест `test_audio_proxy_follows_two_hop_audius_r2_redirect`. |
 | Отсутствие rate limit на `POST /api/tracks` и `GET /api/audio` (риск выжечь квоту Jamendo или положить контейнер при наплыве) | **Исправлено** | In-memory скользящее окно (`app/rate_limit.py`, `429 rate_limited`, `Retry-After`) с обезличенными ключами без логирования IP; тесты в `tests/test_rate_limit.py`. |
-| Проверка на боевом РФ-стенде Amvera (`F12 → Sources / Network`, HTTPS без VPN, `D1`) | **В плане (`T-06`)** | Выполнить сразу после выкладки обновлённой ветки на Amvera (`Moscow-1/msc-1`) и зафиксировать в [docs/deploy.md](docs/deploy.md). |
+| Проверка на боевом стенде Amvera (`F12 → Sources / Network`, редеплой обновлённого кода) | **В плане (`T-06`)** | Доступность `https://second-wave-dksl.mia0.amvera.tech/` из РФ без VPN подтверждена (19.12); после выкладки ветки проверить `F12 → Sources / Network` и редеплой в [docs/deploy.md](docs/deploy.md). |
 | Подключение Яндекс Метрики перед запуском на Product Radar | **В плане (Трек B)** | Вместе со счётчиком добавить уведомление о cookie, страницу Политики ПДн и отключить запись полей ввода в Вебвизоре (`ym-disable-keys`). |

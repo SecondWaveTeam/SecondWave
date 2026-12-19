@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+DEFAULT_HEALTH_URL="https://second-wave-dksl.mia0.amvera.tech"
 REMOTE="amvera"
 TARGET="master"
 BRANCH=""
-HEALTH_URL=""
+HEALTH_URL="${DEFAULT_HEALTH_URL}"
+SKIP_HEALTH_CHECK=0
 SKIP_TESTS=0
 DRY_RUN=0
 HEALTH_TIMEOUT_SEC=180
@@ -21,16 +23,18 @@ Options:
                         checked-out HEAD unless --skip-tests is passed)
   --remote <name>       Git remote name (default: amvera)
   --target <branch>     Remote target branch (default: master)
-  --health-url <url>    Optional https:// base URL to poll GET <url>/api/health after push
-                        until HTTP 200 + JSON {"status":"ok"} (verifies endpoint liveness
+  --health-url <url>    https:// base URL to poll GET <url>/api/health after push
+                        (default: https://second-wave-dksl.mia0.amvera.tech) until
+                        HTTP 200 + JSON {"status":"ok"} (verifies endpoint liveness
                         only; during an Amvera rebuild the previous container may still
                         answer before the new build finishes rolling out)
+  --no-health-check     Skip post-push /api/health verification
   --skip-tests          Skip local pytest run before pushing
   --dry-run             Print planned push/health actions without pushing
   -h, --help            Show this help message and exit
 
 Examples:
-  ./scripts/deploy.sh --health-url https://second-wave.amvera.io
+  ./scripts/deploy.sh
   ./scripts/deploy.sh --dry-run
   ./scripts/deploy.sh --branch main --remote amvera --target master
 EOF
@@ -82,6 +86,11 @@ while [[ $# -gt 0 ]]; do
       HEALTH_URL="$2"
       shift 2
       ;;
+    --no-health-check)
+      SKIP_HEALTH_CHECK=1
+      HEALTH_URL=""
+      shift
+      ;;
     --skip-tests)
       SKIP_TESTS=1
       shift
@@ -110,7 +119,7 @@ fi
 git show-ref --verify --quiet "refs/heads/${BRANCH}" || die "Local branch '${BRANCH}' (refs/heads/${BRANCH}) does not exist."
 git check-ref-format "refs/heads/${TARGET}" >/dev/null 2>&1 || die "Invalid target branch name: '${TARGET}'."
 
-if [[ -n "${HEALTH_URL}" && ! "${HEALTH_URL}" =~ ^https:// ]]; then
+if [[ "${SKIP_HEALTH_CHECK}" -eq 0 && -n "${HEALTH_URL}" && ! "${HEALTH_URL}" =~ ^https:// ]]; then
   die "--health-url must start with https:// (Amvera serves the app over HTTPS)."
 fi
 
