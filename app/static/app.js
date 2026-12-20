@@ -98,6 +98,7 @@
     trackTitle: document.getElementById("track-title"),
     trackArtist: document.getElementById("track-artist"),
     trackAttribution: document.getElementById("track-attribution"),
+    trackLicense: document.getElementById("track-license"),
     trackLink: document.getElementById("track-link"),
     seekSlider: document.getElementById("seek-slider"),
     timeCurrent: document.getElementById("time-current"),
@@ -253,6 +254,7 @@
     const enabled = pct > 0;
     els.noiseVolume.value = String(pct);
     els.noiseVolumeVal.textContent = enabled ? `${pct}%` : "Выкл";
+    els.noiseVolumeVal.classList.toggle("font-mono-num", enabled);
     els.btnNoiseSwitch.setAttribute("aria-checked", String(enabled));
     if (enabled) {
       state.lastNoiseLevel = pct;
@@ -569,6 +571,7 @@
             return await playNextTrack(true);
           }
         }
+        setPlayPauseVisual(false);
         showError({
           title: isAutoplayBlocked
             ? "Браузер заблокировал автозапуск"
@@ -631,6 +634,11 @@
   function renderTrack(track) {
     els.trackTitle.textContent = track.title;
     els.trackArtist.textContent = track.artist;
+    if (els.trackLicense) {
+      const providerLabel = track.provider ? String(track.provider).toUpperCase() : "";
+      const licenseLabel = track.license ? String(track.license) : "";
+      els.trackLicense.textContent = [providerLabel, licenseLabel].filter(Boolean).join(", ");
+    }
     els.trackLink.href = track.track_url;
     els.trackAttribution.classList.remove("hidden");
   }
@@ -832,9 +840,13 @@
     renderTimers();
   });
 
-  els.btnTestCueFocus.addEventListener("click", () => {
-    audio.playCue("focus");
-    triggerCueFeedback(els.btnTestCueFocus);
+  els.btnTestCueFocus.addEventListener("click", async () => {
+    try {
+      await audio.playCue("focus");
+      triggerCueFeedback(els.btnTestCueFocus);
+    } catch (_err) {
+      // Do not mark cue as verified if playback failed
+    }
   });
 
   // Gym timer controls
@@ -861,9 +873,13 @@
     renderTimers();
   });
 
-  els.btnTestCueGym.addEventListener("click", () => {
-    audio.playCue("gym");
-    triggerCueFeedback(els.btnTestCueGym);
+  els.btnTestCueGym.addEventListener("click", async () => {
+    try {
+      await audio.playCue("gym");
+      triggerCueFeedback(els.btnTestCueGym);
+    } catch (_err) {
+      // Do not mark cue as verified if playback failed
+    }
   });
 
   // Run timer controls
@@ -928,12 +944,21 @@
     renderTimers();
   });
 
-  els.btnTestCueRun.addEventListener("click", () => {
-    audio.playCue("run");
-    triggerCueFeedback(els.btnTestCueRun);
+  els.btnTestCueRun.addEventListener("click", async () => {
+    try {
+      await audio.playCue("run");
+      triggerCueFeedback(els.btnTestCueRun);
+    } catch (_err) {
+      // Do not mark cue as verified if playback failed
+    }
   });
 
   // Confirmation modal
+  function closeConfirmModal() {
+    state.pendingSwitchActivity = null;
+    els.confirmModal.classList.add("hidden");
+  }
+
   els.btnConfirmYes.addEventListener("click", () => {
     els.confirmModal.classList.add("hidden");
     if (state.pendingSwitchActivity) {
@@ -943,9 +968,12 @@
     }
   });
 
-  els.btnConfirmCancel.addEventListener("click", () => {
-    state.pendingSwitchActivity = null;
-    els.confirmModal.classList.add("hidden");
+  els.btnConfirmCancel.addEventListener("click", closeConfirmModal);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !els.confirmModal.classList.contains("hidden")) {
+      closeConfirmModal();
+    }
   });
 
   // Audio seek slider & progress updater

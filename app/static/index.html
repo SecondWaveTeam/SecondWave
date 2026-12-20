@@ -190,6 +190,7 @@
               <h2 class="track-title" id="track-title">Нажмите «Запустить поток»</h2>
               <p class="track-artist" id="track-artist">Очередь собирается из открытого каталога и не влияет на основной стриминг.</p>
               <div class="track-attribution hidden" id="track-attribution">
+                <span class="track-license" id="track-license"></span>
                 <a id="track-link" href="#" target="_blank" rel="noopener noreferrer" class="attribution-link">
                   <span>Открыть трек у автора</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -234,14 +235,14 @@
             </button>
 
             <button type="button" class="btn-primary-pill btn-play-pause hidden sw-press" id="btn-play-pause" disabled>
-              <svg class="icon icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-pause hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="14" y="4" width="4" height="16" rx="1" />
                 <rect x="6" y="4" width="4" height="16" rx="1" />
               </svg>
-              <svg class="icon icon-resume hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="icon icon-resume" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="6 3 20 12 6 21 6 3" />
               </svg>
-              <span id="btn-play-pause-label">Пауза</span>
+              <span id="btn-play-pause-label">Продолжить</span>
             </button>
 
             <button type="button" class="btn-outline-pill btn-next-track sw-press" id="btn-next-track" disabled>
@@ -376,7 +377,7 @@
                   <label for="noise-volume" class="noise-label">Коричневый шум</label>
                 </div>
                 <div class="noise-controls-right">
-                  <span class="noise-val font-mono-num" id="noise-volume-val">Выкл</span>
+                  <span class="noise-val" id="noise-volume-val">Выкл</span>
                   <button
                     type="button"
                     role="switch"
@@ -540,7 +541,7 @@
     <!-- Quiet Studio Footer -->
     <footer class="site-footer">
       <div class="footer-inner">
-        Музыка предоставляется по открытым лицензиям через Jamendo API (CC-BY, Фокус) и Audius API (Зал и Бег). Сессия живёт только во вкладке браузера.
+        Музыка предоставляется по открытым лицензиям через Jamendo API (лицензии CC, Фокус) и Audius API (Зал и Бег). Сессия живёт только во вкладке браузера.
       </div>
     </footer>
   </div>

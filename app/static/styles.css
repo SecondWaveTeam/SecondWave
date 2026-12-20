@@ -9,7 +9,7 @@
 
   /* Light tokens */
   --sw-bg: #fdfcfc;
-  --sw-canvas-bg: #fdfcfc;
+  --sw-canvas-bg: none;
   --sw-surface-1: #f5f3f1;
   --sw-surface-2: #ebe8e4;
   --sw-border: #ebe8e4;
@@ -40,21 +40,21 @@
   --sw-panel-shadow: none;
 
   /* AudioOrb tokens (Light) */
-  --orb-bg: #eae6e0;
-  --orb-border: rgba(18, 17, 16, 0.12);
-  --orb-inner-bg: #ebe8e4;
-  --orb-mid-stop: #3a66f2;
-  --orb-core-opacity: 0.84;
-  --orb-blue-opacity: 0.62;
-  --orb-orange-opacity: 0.68;
-  --orb-arc-opacity: 0.42;
-  --orb-arc-opacity-1: 0.85;
-  --orb-arc-opacity-2: 0.78;
-  --orb-arc-end: #f5f3f1;
-  --orb-ring-1: rgba(255, 255, 255, 0.5);
-  --orb-ring-2: rgba(255, 255, 255, 0.56);
-  --orb-ring-3: rgba(255, 255, 255, 0.65);
-  --orb-center-fill: rgba(253, 252, 252, 0.26);
+  --orb-bg: #ebe8e4;
+  --orb-border: rgba(18, 17, 16, 0.14);
+  --orb-inner-bg: #f5f3f1;
+  --orb-mid-stop: #1b56ff;
+  --orb-core-opacity: 0.96;
+  --orb-blue-opacity: 0.86;
+  --orb-orange-opacity: 0.9;
+  --orb-arc-opacity: 0.58;
+  --orb-arc-opacity-1: 0.95;
+  --orb-arc-opacity-2: 0.92;
+  --orb-arc-end: #0447ff;
+  --orb-ring-1: rgba(255, 255, 255, 0.62);
+  --orb-ring-2: rgba(255, 255, 255, 0.68);
+  --orb-ring-3: rgba(255, 255, 255, 0.78);
+  --orb-center-fill: rgba(253, 252, 252, 0.18);
 }
 
 :root[data-theme="dark"] {
@@ -94,20 +94,20 @@
 
   /* AudioOrb tokens (Dark) */
   --orb-bg: #141312;
-  --orb-border: rgba(255, 250, 245, 0.16);
-  --orb-inner-bg: #131211;
-  --orb-mid-stop: #2349c9;
-  --orb-core-opacity: 0.88;
-  --orb-blue-opacity: 0.72;
-  --orb-orange-opacity: 0.76;
-  --orb-arc-opacity: 0.55;
-  --orb-arc-opacity-1: 0.92;
-  --orb-arc-opacity-2: 0.88;
-  --orb-arc-end: #141312;
-  --orb-ring-1: rgba(255, 250, 245, 0.22);
-  --orb-ring-2: rgba(255, 250, 245, 0.24);
-  --orb-ring-3: rgba(255, 250, 245, 0.28);
-  --orb-center-fill: rgba(17, 16, 15, 0.42);
+  --orb-border: rgba(255, 250, 245, 0.2);
+  --orb-inner-bg: #11100f;
+  --orb-mid-stop: #0447ff;
+  --orb-core-opacity: 1;
+  --orb-blue-opacity: 0.92;
+  --orb-orange-opacity: 0.95;
+  --orb-arc-opacity: 0.72;
+  --orb-arc-opacity-1: 1;
+  --orb-arc-opacity-2: 0.96;
+  --orb-arc-end: #ff4704;
+  --orb-ring-1: rgba(255, 250, 245, 0.34);
+  --orb-ring-2: rgba(255, 250, 245, 0.36);
+  --orb-ring-3: rgba(255, 250, 245, 0.42);
+  --orb-center-fill: rgba(17, 16, 15, 0.24);
 }
 
 *,
@@ -385,15 +385,18 @@ button:disabled {
 .studio-grid {
   display: grid;
   grid-template-columns: 1.08fr 0.92fr;
-  align-items: start;
+  align-items: stretch;
   gap: 28px;
 }
 
 .studio-panel {
+  min-width: 0;
   border-radius: 24px;
   border: 1px solid var(--sw-border);
   padding: 28px;
   box-shadow: var(--sw-panel-shadow);
+  display: flex;
+  flex-direction: column;
 }
 
 .player-card {
@@ -407,10 +410,12 @@ button:disabled {
 /* Stage Meta Row */
 .stage-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 24px;
+  min-width: 0;
 }
 
 .meta-counters-mobile {
@@ -524,7 +529,7 @@ button:disabled {
 }
 
 .sw-orb-shell[data-idle="true"] .sw-orb-clipped {
-  opacity: 0.36;
+  opacity: 0.78;
 }
 
 .sw-orb-core {
@@ -576,6 +581,16 @@ button:disabled {
 
 .track-attribution {
   margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.track-license {
+  font-size: 12px;
+  color: var(--sw-text-muted);
+  white-space: nowrap;
 }
 
 .attribution-link {
@@ -741,10 +756,12 @@ button:disabled {
 /* Player Transport Controls */
 .player-controls {
   margin-top: 24px;
+  margin-bottom: 24px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .btn-play-pause {
@@ -753,7 +770,7 @@ button:disabled {
 
 /* Volume Row */
 .volume-section {
-  margin-top: 28px;
+  margin-top: auto;
   padding-top: 20px;
   border-top: 1px solid var(--sw-border);
 }
@@ -793,6 +810,8 @@ button:disabled {
 .timer-panel {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
 }
 
 .timer-header {
@@ -980,7 +999,7 @@ button:disabled {
 
 /* Focus Brown Noise */
 .noise-section {
-  margin-top: 24px;
+  margin-top: auto;
   padding-top: 20px;
   border-top: 1px solid var(--sw-border);
 }
@@ -1148,8 +1167,8 @@ button:disabled {
 
   .header-inner {
     flex-wrap: wrap;
-    padding: 10px 16px;
-    gap: 8px 12px;
+    padding: 8px 16px;
+    gap: 6px 12px;
   }
 
   .activity-nav {
@@ -1165,7 +1184,7 @@ button:disabled {
 
   .tab-btn {
     min-height: 44px;
-    padding: 0 12px;
+    padding: 0 10px;
   }
 
   .header-actions {
@@ -1173,15 +1192,15 @@ button:disabled {
   }
 
   .workbench {
-    padding: 12px 16px 24px;
+    padding: 10px 16px 20px;
   }
 
   .section-head {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   .page-heading {
-    font-size: 26px;
+    font-size: 24px;
     line-height: 1.2;
   }
 
@@ -1190,23 +1209,23 @@ button:disabled {
   }
 
   .status-banner {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     padding: 12px 14px;
     border-radius: 16px;
   }
 
   .studio-grid {
-    gap: 16px;
+    gap: 12px;
   }
 
   .studio-panel {
-    padding: 16px;
+    padding: 14px;
     border-radius: 20px;
   }
 
   .stage-meta {
-    margin-bottom: 12px;
-    gap: 8px;
+    margin-bottom: 10px;
+    gap: 6px 8px;
   }
 
   .meta-counters-desktop {
@@ -1215,8 +1234,9 @@ button:disabled {
 
   .meta-counters-mobile {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 4px 8px;
     min-width: 0;
     font-size: 12px;
     color: var(--sw-text-secondary);
@@ -1233,7 +1253,7 @@ button:disabled {
   }
 
   .bpm-panel {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   .sub-label {
@@ -1244,28 +1264,30 @@ button:disabled {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
+    min-width: 0;
   }
 
   .bpm-btn {
     flex-direction: column;
+    min-width: 0;
     min-height: 44px;
-    padding: 4px 6px;
-    border-radius: 16px;
+    padding: 4px 4px;
+    border-radius: 14px;
     gap: 1px;
   }
 
   .bpm-btn .bpm-name {
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.2;
   }
 
   .bpm-btn .bpm-range {
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.2;
   }
 
   .track-stage {
-    gap: 14px;
+    gap: 12px;
   }
 
   .sw-orb-shell {
@@ -1274,18 +1296,20 @@ button:disabled {
   }
 
   .track-title {
-    font-size: 17px;
+    font-size: 16.5px;
     font-weight: 400;
-    line-height: 1.3;
+    line-height: 1.28;
   }
 
   .track-artist {
     font-size: 13px;
     margin-top: 2px;
+    line-height: 1.38;
   }
 
   .track-attribution {
     margin-top: 4px;
+    gap: 2px 10px;
   }
 
   .attribution-link {
@@ -1294,16 +1318,17 @@ button:disabled {
   }
 
   .progress-wrap {
-    margin-top: 14px;
+    margin-top: 8px;
   }
 
   .progress-times {
-    margin-top: -10px;
+    margin-top: -12px;
   }
 
   .player-controls {
-    margin-top: 14px;
-    flex-wrap: nowrap;
+    margin-top: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -1314,10 +1339,10 @@ button:disabled {
 
   .player-controls .btn-primary-pill,
   .player-controls .btn-outline-pill {
-    flex: 1;
+    flex: 1 1 124px;
     min-width: 0;
     padding: 0 12px;
-    font-size: 14px;
+    font-size: 13.5px;
   }
 
   .btn-play-pause {
@@ -1325,12 +1350,12 @@ button:disabled {
   }
 
   .volume-section {
-    margin-top: 14px;
-    padding-top: 8px;
+    margin-top: 0;
+    padding-top: 6px;
   }
 
   .volume-row {
-    gap: 10px;
+    gap: 8px;
   }
 
   .volume-label {
@@ -1338,7 +1363,7 @@ button:disabled {
   }
 
   .volume-val {
-    width: 38px;
+    width: 36px;
     font-size: 12px;
   }
 
@@ -1351,8 +1376,8 @@ button:disabled {
   }
 
   .timer-display {
-    margin-top: 10px;
-    font-size: 48px;
+    margin-top: 6px;
+    font-size: 46px;
   }
 
   .gym-hint {
@@ -1360,7 +1385,7 @@ button:disabled {
   }
 
   .duration-setup {
-    margin-top: 14px;
+    margin-top: 10px;
   }
 
   .pill-group {
@@ -1374,50 +1399,77 @@ button:disabled {
   }
 
   .gym-presets {
-    margin-top: 14px;
+    margin-top: 12px;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    gap: 6px;
+    min-width: 0;
   }
 
   .gym-pill {
+    min-width: 0;
     min-height: 44px;
-    padding: 0 10px;
-    font-size: 14px;
+    padding: 0 6px;
+    font-size: 13.5px;
   }
 
   .timer-controls {
-    margin-top: 16px;
-    padding-top: 16px;
+    margin-top: 12px;
+    padding-top: 12px;
     gap: 6px;
   }
 
   .btn-timer-toggle {
-    padding: 0 14px;
+    padding: 0 12px;
     font-size: 13px;
   }
 
   .btn-timer-aux {
-    padding: 0 11px;
+    padding: 0 10px;
     font-size: 13px;
   }
 
   .noise-section {
-    margin-top: 16px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 10px;
   }
 
   .noise-label {
     font-size: 13px;
   }
 
+  .noise-slider-wrap {
+    margin-top: 0;
+  }
+
   .footer-inner {
-    padding: 14px 16px;
+    padding: 12px 16px;
   }
 
   .modal-box {
     padding: 20px;
     border-radius: 20px;
+  }
+}
+
+/* Narrow phones (<= 360px): extra-tight horizontal rhythm */
+@media (max-width: 360px) {
+  .meta-counters-mobile {
+    font-size: 11px;
+    gap: 4px 6px;
+  }
+
+  .btn-end-session {
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .bpm-btn .bpm-range {
+    font-size: 10px;
+  }
+
+  .pill-btn {
+    padding: 0 10px;
   }
 }
 
