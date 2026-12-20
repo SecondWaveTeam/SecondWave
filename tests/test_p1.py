@@ -188,12 +188,25 @@ def test_landing_and_privacy_invariants() -> None:
             'data-run-interval="3-1"',
             'data-run-interval="5-1"',
             'id="preview-run-cue"',
+            '>175–190+</button>',
             'section-heading-wide',
             'href="/privacy"',
             'data-analytics-feedback="landing"',
             "https://t.me/TapaemHamsterCombat",
         ):
             assert marker in html, f"Missing landing marker: {marker}"
+
+        # Each mode preview exposes a single polite live region (status), not phase + status
+        for mode in ("focus", "gym", "run"):
+            assert f'id="preview-{mode}-phase">' in html
+            assert f'id="preview-{mode}-phase" aria-live=' not in html
+            assert f'id="preview-{mode}-status" role="status"' in html
+
+        # CSS invariants: >=16px inputs (no iOS zoom), flattened mode preview, no redundant hero-side rule
+        landing_css = (STATIC_DIR / "landing.css").read_text(encoding="utf-8")
+        assert re.search(r"\.preview-input\s*\{[^}]*font-size:\s*16px", landing_css)
+        assert not re.search(r"\.preview-card\s*\{[^}]*border:\s*1px", landing_css)
+        assert ".hero-side {\n    padding-top: 0;\n  }" not in landing_css
 
         assert 'data-analytics-open-player="header"' not in html
         assert "header-cta" not in html
@@ -1104,3 +1117,623 @@ console.log('ALL_JS_THEME_PROPAGATION_TESTS_PASSED');
     )
     assert res.returncode == 0, f"Node theme propagation test failed:\n{res.stderr}\n{res.stdout}"
     assert "ALL_JS_THEME_PROPAGATION_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS landing preview tests")
+def test_js_landing_interactive_previews_and_audio_lifecycle() -> None:
+    landing_js_path = (STATIC_DIR / "landing.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const vm = require('vm');
+const fs = require('fs');
+const LANDING_CODE = fs.readFileSync({json.dumps(landing_js_path)}, 'utf8');
+
+function createHarness(AudioCtxClass) {{
+  let nowMs = 1_000_000;
+  let nextTimerId = 1;
+  const intervals = new Map();
+  const timeouts = new Map();
+  const winListeners = new Map();
+
+  function makeEl(attrs = {{}}, initialText = '') {{
+    const map = new Map(Object.entries(attrs));
+    const listeners = new Map();
+    const classes = new Set((map.get('class') || '').split(/\\s+/).filter(Boolean));
+    const styles = new Map();
+    const el = {{
+      textContent: initialText,
+      value: map.get('value') ?? '',
+      focused: 0,
+      classList: {{
+        add: (...names) => names.forEach((n) => classes.add(n)),
+        remove: (...names) => names.forEach((n) => classes.delete(n)),
+        contains: (n) => classes.has(n),
+        toggle: (n, force) => {{
+          const shouldHave = force === undefined ? !classes.has(n) : Boolean(force);
+          if (shouldHave) classes.add(n);
+          else classes.delete(n);
+          return shouldHave;
+        }},
+      }},
+      style: {{
+        setProperty: (k, v) => styles.set(k, String(v)),
+        getPropertyValue: (k) => styles.get(k) || '',
+      }},
+      getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+      setAttribute: (k, v) => map.set(k, String(v)),
+      removeAttribute: (k) => map.delete(k),
+      addEventListener: (t, fn) => {{
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      }},
+      dispatch: (t, event = {{}}) => {{
+        for (const fn of listeners.get(t) || []) fn(event);
+      }},
+      click: () => {{
+        for (const fn of listeners.get('click') || []) fn({{}});
+      }},
+      focus: () => {{ el.focused += 1; }},
+    }};
+    return el;
+  }}
+
+  const tabs = [
+    makeEl({{ id: 'tab-focus', role: 'tab', 'data-mode': 'focus', 'aria-selected': 'true', tabindex: '0', class: 'active' }}, 'Фокус'),
+    makeEl({{ id: 'tab-gym', role: 'tab', 'data-mode': 'gym', 'aria-selected': 'false', tabindex: '-1' }}, 'Зал'),
+    makeEl({{ id: 'tab-run', role: 'tab', 'data-mode': 'run', 'aria-selected': 'false', tabindex: '-1' }}, 'Бег'),
+  ];
+  const panels = [
+    makeEl({{ id: 'panel-focus', 'data-mode-panel': 'focus' }}),
+    makeEl({{ id: 'panel-gym', 'data-mode-panel': 'gym', class: 'hidden' }}),
+    makeEl({{ id: 'panel-run', 'data-mode-panel': 'run', class: 'hidden' }}),
+  ];
+  const focusPresets = [
+    makeEl({{ 'data-focus-preset': '25-5', 'data-work': '25', 'data-break': '5', 'aria-pressed': 'true', class: 'active' }}),
+    makeEl({{ 'data-focus-preset': '50-10', 'data-work': '50', 'data-break': '10', 'aria-pressed': 'false' }}),
+    makeEl({{ 'data-focus-preset': 'custom', 'aria-pressed': 'false' }}),
+  ];
+  const gymRestBtns = [
+    makeEl({{ 'data-gym-sec': '60', 'aria-pressed': 'false' }}),
+    makeEl({{ 'data-gym-sec': '90', 'aria-pressed': 'true', class: 'active' }}),
+    makeEl({{ 'data-gym-sec': '120', 'aria-pressed': 'false' }}),
+  ];
+  const runBpmBtns = [
+    makeEl({{ 'data-run-bpm': 'easy', 'data-bpm-label': '145–160 BPM', 'aria-pressed': 'false' }}),
+    makeEl({{ 'data-run-bpm': 'medium', 'data-bpm-label': '160–175 BPM', 'aria-pressed': 'true', class: 'active' }}),
+    makeEl({{ 'data-run-bpm': 'fast', 'data-bpm-label': '175–190+ BPM', 'aria-pressed': 'false' }}),
+  ];
+  const runIntervalBtns = [
+    makeEl({{ 'data-run-interval': '1-1', 'data-run': '1', 'data-walk': '1', 'aria-pressed': 'false' }}),
+    makeEl({{ 'data-run-interval': '3-1', 'data-run': '3', 'data-walk': '1', 'aria-pressed': 'true', class: 'active' }}),
+    makeEl({{ 'data-run-interval': '5-1', 'data-run': '5', 'data-walk': '1', 'aria-pressed': 'false' }}),
+  ];
+
+  const ids = {{
+    'meta-theme-color': makeEl({{ content: '#fdfcfc' }}),
+    'btn-theme-toggle': makeEl({{ 'aria-label': 'Включить тёмную тему' }}),
+    'mode-tablist': {{
+      querySelectorAll: (sel) => (sel === '[role="tab"]' ? tabs : []),
+    }},
+    'preview-focus-clock': makeEl({{}}, '25:00'),
+    'preview-focus-phase': makeEl({{}}, 'Работа'),
+    'preview-focus-toggle': makeEl({{}}, 'Старт'),
+    'preview-focus-reset': makeEl({{}}, 'Сброс'),
+    'preview-focus-cue': makeEl({{}}, 'Тест сигнала'),
+    'preview-focus-custom': makeEl({{ class: 'hidden' }}),
+    'preview-focus-work-input': makeEl({{ value: '25' }}),
+    'preview-focus-break-input': makeEl({{ value: '5' }}),
+    'preview-focus-apply': makeEl({{}}, 'Применить'),
+    'preview-focus-status': makeEl({{ class: 'hidden' }}),
+    'preview-noise-toggle': makeEl({{ 'aria-pressed': 'false' }}),
+    'preview-noise-state': makeEl({{}}, 'Выкл'),
+    'preview-noise-volume': makeEl({{ value: '40' }}),
+    'preview-noise-val': makeEl({{}}, '40%'),
+    'preview-gym-clock': makeEl({{}}, '01:30'),
+    'preview-gym-phase': makeEl({{}}, 'Отдых'),
+    'preview-gym-toggle': makeEl({{}}, 'Старт'),
+    'preview-gym-reset': makeEl({{}}, 'Сброс'),
+    'preview-gym-cue': makeEl({{}}, 'Тест сигнала'),
+    'preview-gym-status': makeEl({{ class: 'hidden' }}),
+    'preview-run-clock': makeEl({{}}, '03:00'),
+    'preview-run-phase': makeEl({{}}, 'Бег'),
+    'preview-run-bpm-note': makeEl({{}}, 'Ориентир темпа из каталога Audius: 160–175 BPM.'),
+    'preview-run-toggle': makeEl({{}}, 'Старт'),
+    'preview-run-reset': makeEl({{}}, 'Сброс'),
+    'preview-run-cue': makeEl({{}}, 'Тест сигнала'),
+    'preview-run-status': makeEl({{ class: 'hidden' }}),
+  }};
+
+  const sandbox = {{
+    URL,
+    URLSearchParams,
+    Date: {{ now: () => nowMs }},
+    Math,
+    Number,
+    String,
+    Array,
+    Boolean,
+    Promise,
+    document: {{
+      documentElement: makeEl({{ 'data-theme': 'light' }}),
+      getElementById: (id) => ids[id] || null,
+      querySelectorAll: (sel) => ({{
+        '[data-mode-panel]': panels,
+        '[data-focus-preset]': focusPresets,
+        '[data-gym-sec]': gymRestBtns,
+        '[data-run-bpm]': runBpmBtns,
+        '[data-run-interval]': runIntervalBtns,
+      }}[sel] || []),
+    }},
+    window: {{
+      AudioContext: AudioCtxClass,
+      location: {{ origin: 'https://second-wave.example', search: '' }},
+      requestAnimationFrame: (cb) => cb(),
+      addEventListener: (t, fn) => {{
+        if (!winListeners.has(t)) winListeners.set(t, []);
+        winListeners.get(t).push(fn);
+      }},
+      setInterval: (fn) => {{
+        const id = nextTimerId++;
+        intervals.set(id, fn);
+        return id;
+      }},
+      clearInterval: (id) => intervals.delete(id),
+      setTimeout: (fn) => {{
+        const id = nextTimerId++;
+        timeouts.set(id, fn);
+        return id;
+      }},
+      clearTimeout: (id) => timeouts.delete(id),
+    }},
+  }};
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(LANDING_CODE, sandbox);
+
+  const flushMicrotasks = async () => {{
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  }};
+
+  return {{
+    ids,
+    tabs,
+    panels,
+    focusPresets,
+    gymRestBtns,
+    runBpmBtns,
+    runIntervalBtns,
+    timeouts,
+    intervals,
+    advanceMs: (ms) => {{
+      nowMs += ms;
+      for (const fn of Array.from(intervals.values())) fn();
+    }},
+    flushTimeouts: () => {{
+      for (const [id, fn] of Array.from(timeouts.entries())) {{
+        timeouts.delete(id);
+        fn();
+      }}
+    }},
+    dispatchWindow: (type) => {{
+      for (const fn of winListeners.get(type) || []) fn({{}});
+    }},
+    flushMicrotasks,
+  }};
+}}
+
+function makeParam(initial = 0) {{
+  const events = [];
+  return {{
+    value: initial,
+    events,
+    cancelScheduledValues(t) {{ events.push({{ op: 'cancel', t }}); }},
+    setValueAtTime(v, t) {{ this.value = v; events.push({{ op: 'set', v, t }}); }},
+    exponentialRampToValueAtTime(v, t) {{ events.push({{ op: 'exp', v, t }}); }},
+    setTargetAtTime(v, t, tc) {{ this.value = v; events.push({{ op: 'target', v, t, tc }}); }},
+  }};
+}}
+
+function makeAudioCtxFactory({{
+  initialState = 'running',
+  resumeImpl = null,
+  throwOnCompressor = false,
+}} = {{}}) {{
+  const instances = [];
+  class FakeAudioCtx {{
+    constructor() {{
+      this.state = initialState;
+      this.sampleRate = 8000;
+      this.currentTime = 10;
+      this.destination = {{ kind: 'destination' }};
+      this.resumeCalls = 0;
+      this.closed = false;
+      this.gains = [];
+      this.compressors = [];
+      this.oscillators = [];
+      this.bufferSources = [];
+      this.filters = [];
+      instances.push(this);
+    }}
+    resume() {{
+      this.resumeCalls += 1;
+      if (resumeImpl) return resumeImpl(this);
+      this.state = 'running';
+      return Promise.resolve();
+    }}
+    close() {{
+      this.closed = true;
+      this.state = 'closed';
+      return Promise.resolve();
+    }}
+    createGain() {{
+      const node = {{
+        kind: 'gain',
+        gain: makeParam(1),
+        connections: [],
+        disconnected: 0,
+        connect(dest) {{ this.connections.push(dest); return dest; }},
+        disconnect() {{ this.disconnected += 1; }},
+      }};
+      this.gains.push(node);
+      return node;
+    }}
+    createDynamicsCompressor() {{
+      if (throwOnCompressor) throw new Error('compressor unsupported');
+      const node = {{
+        kind: 'compressor',
+        threshold: {{ value: 0 }},
+        knee: {{ value: 0 }},
+        ratio: {{ value: 1 }},
+        attack: {{ value: 0 }},
+        release: {{ value: 0 }},
+        connections: [],
+        disconnected: 0,
+        connect(dest) {{ this.connections.push(dest); return dest; }},
+        disconnect() {{ this.disconnected += 1; }},
+      }};
+      this.compressors.push(node);
+      return node;
+    }}
+    createBuffer(channels, length, sampleRate) {{
+      const buf = new Float32Array(length);
+      return {{ channels, length, sampleRate, getChannelData: () => buf }};
+    }}
+    createBufferSource() {{
+      const src = {{
+        kind: 'bufferSource',
+        buffer: null,
+        loop: false,
+        connections: [],
+        started: 0,
+        stopped: 0,
+        disconnected: 0,
+        connect(dest) {{ this.connections.push(dest); return dest; }},
+        start() {{ this.started += 1; }},
+        stop() {{ this.stopped += 1; }},
+        disconnect() {{ this.disconnected += 1; }},
+      }};
+      this.bufferSources.push(src);
+      return src;
+    }}
+    createBiquadFilter() {{
+      const filter = {{
+        kind: 'filter',
+        type: '',
+        frequency: {{ value: 0 }},
+        connections: [],
+        disconnected: 0,
+        connect(dest) {{ this.connections.push(dest); return dest; }},
+        disconnect() {{ this.disconnected += 1; }},
+      }};
+      this.filters.push(filter);
+      return filter;
+    }}
+    createOscillator() {{
+      const osc = {{
+        kind: 'oscillator',
+        type: 'sine',
+        frequency: makeParam(440),
+        connections: [],
+        connect(dest) {{ this.connections.push(dest); return dest; }},
+        start() {{}},
+        stop() {{}},
+      }};
+      this.oscillators.push(osc);
+      return osc;
+    }}
+  }}
+  return {{ FakeAudioCtx, instances }};
+}}
+
+(async () => {{
+  // 1. Focus presets (50/10), custom clamp & apply, countdown, single + multi-cycle rollover, compressor
+  {{
+    const factory = makeAudioCtxFactory({{ initialState: 'suspended' }});
+    const h = createHarness(factory.FakeAudioCtx);
+
+    h.focusPresets[1].click(); // 50/10
+    assert.strictEqual(h.ids['preview-focus-clock'].textContent, '50:00');
+    assert.strictEqual(h.focusPresets[1].getAttribute('aria-pressed'), 'true');
+
+    h.focusPresets[2].click(); // custom
+    assert.strictEqual(h.ids['preview-focus-custom'].classList.contains('hidden'), false);
+    assert.strictEqual(h.ids['preview-focus-work-input'].focused, 1);
+
+    h.ids['preview-focus-work-input'].value = '999';
+    h.ids['preview-focus-break-input'].value = '0';
+    h.ids['preview-focus-apply'].click();
+    assert.strictEqual(h.ids['preview-focus-work-input'].value, '120');
+    assert.strictEqual(h.ids['preview-focus-break-input'].value, '1');
+    assert.strictEqual(h.ids['preview-focus-clock'].textContent, '02:00:00');
+
+    h.ids['preview-focus-work-input'].value = '25';
+    h.ids['preview-focus-break-input'].value = '5';
+    h.ids['preview-focus-apply'].click();
+    h.ids['preview-focus-toggle'].click(); // Start unlocks audio inside gesture
+    await h.flushMicrotasks();
+    assert.strictEqual(factory.instances.length, 1);
+    assert.strictEqual(factory.instances[0].resumeCalls, 1);
+    const ctx = factory.instances[0];
+    assert.strictEqual(ctx.compressors.length, 1);
+    assert.strictEqual(ctx.gains[0].connections[0], ctx.compressors[0]);
+    assert.strictEqual(ctx.compressors[0].connections[0], ctx.destination);
+
+    // Single rollover (25m + 2s -> break 04:58)
+    h.advanceMs((25 * 60 + 2) * 1000);
+    await h.flushMicrotasks();
+    assert.strictEqual(h.ids['preview-focus-phase'].textContent, 'Перерыв');
+    assert.strictEqual(h.ids['preview-focus-clock'].textContent, '04:58');
+    assert.strictEqual(h.ids['preview-focus-status'].textContent, 'Время перерыва.');
+    assert.strictEqual(ctx.oscillators.length, 4);
+
+    // Multi-cycle rollover (4m58s + 25m + 3s -> break 04:57)
+    h.advanceMs((4 * 60 + 58 + 25 * 60 + 3) * 1000);
+    await h.flushMicrotasks();
+    assert.strictEqual(h.ids['preview-focus-phase'].textContent, 'Перерыв');
+    assert.strictEqual(h.ids['preview-focus-clock'].textContent, '04:57');
+  }}
+
+  // 2. Gym one-tap rest button (60s) immediate start, audio unlock & completion state
+  {{
+    const factory = makeAudioCtxFactory({{ initialState: 'suspended' }});
+    const h = createHarness(factory.FakeAudioCtx);
+    h.tabs[1].click(); // Gym tab
+    h.gymRestBtns[0].click(); // 60 s
+    await h.flushMicrotasks();
+    assert.strictEqual(factory.instances.length, 1);
+    assert.strictEqual(factory.instances[0].resumeCalls, 1);
+    assert.strictEqual(h.ids['preview-gym-toggle'].textContent, 'Пауза');
+    assert.strictEqual(h.ids['preview-gym-clock'].textContent, '01:00');
+    h.advanceMs(30 * 1000);
+    assert.strictEqual(h.ids['preview-gym-clock'].textContent, '00:30');
+    h.advanceMs(31 * 1000);
+    await h.flushMicrotasks();
+    assert.strictEqual(h.ids['preview-gym-toggle'].textContent, 'Старт');
+    assert.strictEqual(h.ids['preview-gym-clock'].textContent, '00:00');
+    assert.strictEqual(h.ids['preview-gym-phase'].textContent, 'Отдых завершён');
+    assert.strictEqual(h.ids['preview-gym-phase'].classList.contains('is-complete'), true);
+    assert.strictEqual(h.ids['preview-gym-clock'].classList.contains('is-pulse'), true);
+    assert.strictEqual(h.ids['preview-gym-status'].textContent, 'Отдых завершён.');
+    assert.strictEqual(factory.instances[0].oscillators.length, 3);
+  }}
+
+  // 3. Run BPM chip note & interval preset (5/1)
+  {{
+    const factory = makeAudioCtxFactory();
+    const h = createHarness(factory.FakeAudioCtx);
+    h.tabs[2].click(); // Run tab
+    h.runBpmBtns[2].click(); // fast
+    assert.strictEqual(h.ids['preview-run-bpm-note'].textContent, 'Ориентир темпа из каталога Audius: 175–190+ BPM.');
+    h.runIntervalBtns[2].click(); // 5/1
+    assert.strictEqual(h.ids['preview-run-clock'].textContent, '05:00');
+    h.ids['preview-run-toggle'].click();
+    h.advanceMs((5 * 60 + 1) * 1000);
+    await h.flushMicrotasks();
+    assert.strictEqual(h.ids['preview-run-phase'].textContent, 'Шаг');
+    assert.strictEqual(h.ids['preview-run-clock'].textContent, '00:59');
+    assert.strictEqual(h.ids['preview-run-status'].textContent, 'Смена фазы: Шаг.');
+    assert.strictEqual(factory.instances[0].oscillators.length, 3);
+  }}
+
+  // 4. Missing & suspended AudioContext fallback + cue failure notice + partial init cleanup
+  {{
+    // 4a. Missing AudioContext
+    const hMissing = createHarness(undefined);
+    hMissing.ids['preview-noise-toggle'].click();
+    await hMissing.flushMicrotasks();
+    assert.strictEqual(hMissing.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'false');
+    assert.strictEqual(hMissing.ids['preview-noise-state'].textContent, 'Выкл');
+    assert.strictEqual(hMissing.ids['preview-focus-status'].textContent, 'Аудиосигнал недоступен в этом браузере.');
+
+    // 4b. Suspended stays suspended after resume()
+    const stuck = makeAudioCtxFactory({{
+      initialState: 'suspended',
+      resumeImpl: () => Promise.resolve(),
+    }});
+    const hStuck = createHarness(stuck.FakeAudioCtx);
+    hStuck.ids['preview-noise-toggle'].click();
+    await hStuck.flushMicrotasks();
+    assert.strictEqual(hStuck.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'false');
+    assert.strictEqual(hStuck.ids['preview-noise-state'].textContent, 'Выкл');
+    assert.strictEqual(hStuck.ids['preview-focus-status'].textContent, 'Аудиосигнал недоступен в этом браузере.');
+    assert.strictEqual(stuck.instances[0].bufferSources.length, 0);
+
+    // Failed playCue on Focus transition surfaces fallback notice
+    hStuck.ids['preview-focus-toggle'].click();
+    hStuck.advanceMs((25 * 60 + 1) * 1000);
+    await hStuck.flushMicrotasks();
+    assert.strictEqual(
+      hStuck.ids['preview-focus-status'].textContent,
+      'Время перерыва. Аудиосигнал недоступен в этом браузере.'
+    );
+
+    // Failed playCue on Gym completion surfaces fallback notice
+    hStuck.tabs[1].click();
+    hStuck.gymRestBtns[0].click();
+    hStuck.advanceMs(61 * 1000);
+    await hStuck.flushMicrotasks();
+    assert.strictEqual(
+      hStuck.ids['preview-gym-status'].textContent,
+      'Отдых завершён. Аудиосигнал недоступен в этом браузере.'
+    );
+
+    // 4c. Partial init throw cleans up refs & closes context, retry with healthy ctor succeeds
+    let shouldThrow = true;
+    const throwingFactory = makeAudioCtxFactory({{ throwOnCompressor: true }});
+    const healthyFactory = makeAudioCtxFactory();
+    const hRetry = createHarness(class {{
+      constructor() {{ return shouldThrow ? new throwingFactory.FakeAudioCtx() : new healthyFactory.FakeAudioCtx(); }}
+    }});
+    hRetry.ids['preview-noise-toggle'].click();
+    await hRetry.flushMicrotasks();
+    assert.strictEqual(throwingFactory.instances[0].closed, true);
+    assert.strictEqual(hRetry.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'false');
+    assert.strictEqual(hRetry.ids['preview-focus-status'].textContent, 'Аудиосигнал недоступен в этом браузере.');
+    shouldThrow = false;
+    hRetry.ids['preview-noise-toggle'].click();
+    await hRetry.flushMicrotasks();
+    assert.strictEqual(healthyFactory.instances.length, 1);
+    assert.strictEqual(hRetry.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'true');
+  }}
+
+  // 5. Async brown noise cancellation races (tab switch, explicit stop, pagehide, slider override)
+  for (const cancelKind of ['tab', 'toggle', 'slider0', 'pagehide']) {{
+    let resolveResume;
+    const deferred = makeAudioCtxFactory({{
+      initialState: 'suspended',
+      resumeImpl: (ctx) => new Promise((res) => {{
+        resolveResume = () => {{ ctx.state = 'running'; res(); }};
+      }}),
+    }});
+    const h = createHarness(deferred.FakeAudioCtx);
+    h.ids['preview-noise-toggle'].click();
+    assert.strictEqual(typeof resolveResume, 'function');
+
+    if (cancelKind === 'tab') {{
+      h.tabs[1].click();
+    }} else if (cancelKind === 'toggle') {{
+      h.ids['preview-noise-toggle'].click();
+    }} else if (cancelKind === 'slider0') {{
+      h.ids['preview-noise-volume'].value = '0';
+      h.ids['preview-noise-volume'].dispatch('input');
+    }} else {{
+      h.dispatchWindow('pagehide');
+    }}
+
+    resolveResume();
+    await h.flushMicrotasks();
+    assert.strictEqual(deferred.instances[0].bufferSources.length, 0, `cancel=${{cancelKind}} must not start source`);
+    assert.strictEqual(h.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'false', `cancel=${{cancelKind}} aria-pressed`);
+    assert.strictEqual(h.ids['preview-noise-state'].textContent, 'Выкл', `cancel=${{cancelKind}} label`);
+  }}
+
+  // Rapid slider updates during pending ensureContext: latest level wins
+  {{
+    let resolveResume;
+    const deferred = makeAudioCtxFactory({{
+      initialState: 'suspended',
+      resumeImpl: (ctx) => new Promise((res) => {{
+        resolveResume = () => {{ ctx.state = 'running'; res(); }};
+      }}),
+    }});
+    const h = createHarness(deferred.FakeAudioCtx);
+    h.ids['preview-noise-volume'].value = '50';
+    h.ids['preview-noise-volume'].dispatch('input');
+    h.ids['preview-noise-volume'].value = '80';
+    h.ids['preview-noise-volume'].dispatch('input');
+    resolveResume();
+    await h.flushMicrotasks();
+    assert.strictEqual(h.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'true');
+    assert.strictEqual(h.ids['preview-noise-val'].textContent, '80%');
+    const noiseGain = deferred.instances[0].gains[1];
+    const lastTarget = noiseGain.gain.events.filter((e) => e.op === 'target').pop();
+    assert(Math.abs(lastTarget.v - 0.8 * 0.35) < 1e-6);
+  }}
+
+  // 6. BiquadFilterNode disconnect & delayed fade-out stop + rapid restart cancels stale stop
+  {{
+    const factory = makeAudioCtxFactory();
+    const h = createHarness(factory.FakeAudioCtx);
+    h.ids['preview-noise-toggle'].click();
+    await h.flushMicrotasks();
+    const ctx = factory.instances[0];
+    assert.strictEqual(ctx.bufferSources.length, 1);
+    assert.strictEqual(ctx.filters.length, 1);
+    const src = ctx.bufferSources[0];
+    const filter = ctx.filters[0];
+
+    // Toggle OFF: fade-out scheduled, NOT stopped/disconnected synchronously
+    h.ids['preview-noise-toggle'].click();
+    assert.strictEqual(src.stopped, 0);
+    assert.strictEqual(src.disconnected, 0);
+    assert.strictEqual(filter.disconnected, 0);
+    assert.strictEqual(h.timeouts.size, 1);
+
+    // Rapid restart cancels pending stop and reuses existing node
+    h.ids['preview-noise-toggle'].click();
+    await h.flushMicrotasks();
+    assert.strictEqual(h.timeouts.size, 0);
+    assert.strictEqual(ctx.bufferSources.length, 1);
+    h.flushTimeouts();
+    assert.strictEqual(src.stopped, 0);
+
+    // Toggle OFF again and let fade-out finish -> both source and filter disposed
+    h.ids['preview-noise-toggle'].click();
+    assert.strictEqual(h.timeouts.size, 1);
+    h.flushTimeouts();
+    assert.strictEqual(src.stopped, 1);
+    assert.strictEqual(src.disconnected, 1);
+    assert.strictEqual(filter.disconnected, 1);
+  }}
+
+  // 7. Re-clicking / Home on active tab keeps preview running; switching tab (click & keyboard) stops it
+  {{
+    const factory = makeAudioCtxFactory();
+    const h = createHarness(factory.FakeAudioCtx);
+    h.ids['preview-focus-toggle'].click();
+    h.ids['preview-noise-toggle'].click();
+    await h.flushMicrotasks();
+    assert.strictEqual(h.ids['preview-focus-toggle'].textContent, 'Пауза');
+    assert.strictEqual(h.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'true');
+
+    // Re-click already active Focus tab
+    h.tabs[0].click();
+    assert.strictEqual(h.ids['preview-focus-toggle'].textContent, 'Пауза');
+    assert.strictEqual(h.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'true');
+    assert.strictEqual(h.intervals.size, 1);
+
+    // Keyboard Home on already active Focus tab
+    h.tabs[0].dispatch('keydown', {{ key: 'Home', preventDefault() {{}} }});
+    assert.strictEqual(h.ids['preview-focus-toggle'].textContent, 'Пауза');
+    assert.strictEqual(h.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'true');
+
+    // Click Gym tab -> stops Focus timer & brown noise
+    h.tabs[1].click();
+    assert.strictEqual(h.ids['preview-focus-toggle'].textContent, 'Старт');
+    assert.strictEqual(h.ids['preview-noise-toggle'].getAttribute('aria-pressed'), 'false');
+    assert.strictEqual(h.intervals.size, 0);
+    assert.strictEqual(h.panels[1].classList.contains('hidden'), false);
+
+    // Start Gym timer & press ArrowRight -> switches to Run tab and stops Gym timer
+    h.gymRestBtns[0].click();
+    assert.strictEqual(h.ids['preview-gym-toggle'].textContent, 'Пауза');
+    h.tabs[1].dispatch('keydown', {{ key: 'ArrowRight', preventDefault() {{}} }});
+    assert.strictEqual(h.ids['preview-gym-toggle'].textContent, 'Старт');
+    assert.strictEqual(h.panels[2].classList.contains('hidden'), false);
+    assert.strictEqual(h.tabs[2].getAttribute('aria-selected'), 'true');
+    assert.strictEqual(h.intervals.size, 0);
+  }}
+
+  console.log('ALL_JS_LANDING_PREVIEW_TESTS_PASSED');
+}})().catch((err) => {{
+  console.error(err);
+  process.exit(1);
+}});
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node landing preview tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_LANDING_PREVIEW_TESTS_PASSED" in res.stdout
