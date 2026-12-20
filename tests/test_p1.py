@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -19,6 +20,7 @@ from app.services import TrackService
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 STATIC_DIR = ROOT / "app" / "static"
+TEMPLATES_DIR = ROOT / "app" / "templates"
 
 
 def _load_fixture(name: str) -> dict:
@@ -70,18 +72,141 @@ def test_health_and_static_assets_served() -> None:
         assert health.status_code == 200
         assert health.json() == {"status": "ok"}
 
-        index = client.get("/")
-        assert index.status_code == 200
-        assert "Second Wave" in index.text
-        assert "/static/timers.js" in index.text
-        assert "/static/audio-engine.js" in index.text
-        assert "/static/app.js" in index.text
-        assert "/static/styles.css" in index.text
+        landing = client.get("/")
+        assert landing.status_code == 200
+        assert landing.headers.get("cache-control") == "no-cache"
+        assert "Second Wave" in landing.text
+        assert 'href="/app"' in landing.text
+        assert "/static/analytics.js" in landing.text
+        assert "/static/favicon.svg" in landing.text
 
-        for asset in ("timers.js", "audio-engine.js", "app.js", "styles.css"):
+        player = client.get("/app")
+        assert player.status_code == 200
+        assert player.headers.get("cache-control") == "no-cache"
+        assert "Second Wave" in player.text
+        assert "/static/analytics.js" in player.text
+        assert "/static/timers.js" in player.text
+        assert "/static/audio-engine.js" in player.text
+        assert "/static/app.js" in player.text
+        assert "/static/styles.css" in player.text
+        assert "/static/favicon.svg" in player.text
+
+        privacy = client.get("/privacy")
+        assert privacy.status_code == 200
+        assert privacy.headers.get("cache-control") == "no-cache"
+        assert "Политика обработки данных и cookie" in privacy.text
+        assert "/static/analytics.js" in privacy.text
+
+        favicon = client.get("/favicon.svg")
+        assert favicon.status_code == 200
+        assert "image/svg+xml" in favicon.headers.get("content-type", "")
+        assert "#0447ff" in favicon.text and "#ff4704" in favicon.text
+
+        assert client.get("/static/index.html").status_code == 404
+
+        for asset in (
+            "analytics.js",
+            "timers.js",
+            "audio-engine.js",
+            "app.js",
+            "styles.css",
+            "landing.css",
+            "landing.js",
+            "favicon.svg",
+        ):
             resp = client.get(f"/static/{asset}")
             assert resp.status_code == 200
             assert len(resp.text) > 100
+
+        for binary_asset in (
+            "assets/og-cover.png",
+            "assets/screen-focus-desktop.png",
+            "assets/screen-gym-desktop.png",
+            "assets/screen-run-desktop.png",
+            "assets/screen-focus-desktop-dark.png",
+            "assets/screen-gym-desktop-dark.png",
+            "assets/screen-run-desktop-dark.png",
+            "assets/screen-focus-mobile.png",
+            "assets/screen-gym-mobile.png",
+            "assets/screen-run-mobile.png",
+            "assets/screen-focus-mobile-dark.png",
+            "assets/screen-gym-mobile-dark.png",
+            "assets/screen-run-mobile-dark.png",
+        ):
+            resp = client.get(f"/static/{binary_asset}")
+            assert resp.status_code == 200
+            assert len(resp.content) > 1000
+
+
+def test_landing_and_privacy_invariants() -> None:
+    with _make_mocked_client() as client:
+        landing = client.get("/")
+        assert landing.status_code == 200
+        html = landing.text
+
+        for marker in (
+            'property="og:title"',
+            'property="og:description"',
+            'property="og:image"',
+            "/static/assets/og-cover.png",
+            'name="twitter:card"',
+            'href="/static/favicon.svg"',
+            'href="/static/landing.css"',
+            'src="/static/landing.js"',
+            'href="/app"',
+            'data-analytics-open-player="hero"',
+            'data-analytics-open-player="header"',
+            'data-analytics-open-player="modes"',
+            'data-analytics-open-player="pricing"',
+            'role="tablist"',
+            'data-mode="focus"',
+            'data-mode="gym"',
+            'data-mode="run"',
+            ">Фокус</button>",
+            ">Зал</button>",
+            ">Бег</button>",
+            "/static/assets/screen-focus-desktop.png",
+            "/static/assets/screen-gym-desktop.png",
+            "/static/assets/screen-run-desktop.png",
+            "/static/assets/screen-focus-desktop-dark.png",
+            "/static/assets/screen-gym-desktop-dark.png",
+            "/static/assets/screen-run-desktop-dark.png",
+            "/static/assets/screen-focus-mobile.png",
+            "/static/assets/screen-gym-mobile.png",
+            "/static/assets/screen-run-mobile.png",
+            "/static/assets/screen-focus-mobile-dark.png",
+            "/static/assets/screen-gym-mobile-dark.png",
+            "/static/assets/screen-run-mobile-dark.png",
+            'href="/privacy"',
+            'data-analytics-feedback="landing"',
+            "https://t.me/TapaemHamsterCombat",
+        ):
+            assert marker in html, f"Missing landing marker: {marker}"
+
+        faq_items = re.findall(r'<details class="faq-item">', html)
+        assert len(faq_items) == 6, f"Expected 6 FAQ items, got {len(faq_items)}"
+
+        # No UTM duplication on internal /app links
+        app_links = re.findall(r'href="(/app[^"]*)"', html)
+        assert app_links
+        for href in app_links:
+            assert "utm_" not in href, f"Unexpected UTM param on internal link: {href}"
+
+        privacy = client.get("/privacy")
+        assert privacy.status_code == 200
+        phtml = privacy.text
+        for marker in (
+            "Яндекс Метрика",
+            "ym-disable-keys",
+            "sessionStorage",
+            "@TapaemHamsterCombat",
+            "без регистрации",
+            "базы данных",
+            'data-analytics-feedback="privacy"',
+            'href="/static/landing.css"',
+            'src="/static/landing.js"',
+        ):
+            assert marker in phtml, f"Missing privacy marker: {marker}"
 
 
 def test_frontend_has_no_secrets_trackers_or_yandex_refs() -> None:
@@ -95,16 +220,21 @@ def test_frontend_has_no_secrets_trackers_or_yandex_refs() -> None:
         "yandex-music",
         "localStorage",
     )
-    for path in STATIC_DIR.iterdir():
-        if not path.is_file():
-            continue
-        content = path.read_text(encoding="utf-8")
-        for token in forbidden:
-            assert token not in content, f"Forbidden token {token!r} found in {path.name}"
+    text_suffixes = {".html", ".css", ".js", ".svg"}
+    checked = 0
+    for base_dir in (STATIC_DIR, TEMPLATES_DIR):
+        for path in base_dir.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in text_suffixes:
+                continue
+            content = path.read_text(encoding="utf-8")
+            checked += 1
+            for token in forbidden:
+                assert token not in content, f"Forbidden token {token!r} found in {path.relative_to(ROOT)}"
+    assert checked >= 8
 
 
 def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
     # FR-001: 3 activities + Run BPM presets
     for marker in (
         'data-activity="focus"',
@@ -113,6 +243,7 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
         'data-bpm="easy"',
         'data-bpm="medium"',
         'data-bpm="fast"',
+        'id="bpm-pending-hint"',
     ):
         assert marker in html
     # FR-004: Timers & brown noise & pause warning
@@ -138,6 +269,72 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
     assert 'id="track-link"' in html
     assert 'id="seek-slider"' in html
     assert 'id="error-banner"' in html
+
+    # All 7 <input> elements must disable Webvisor key logging
+    inputs = re.findall(r"<input\b[^>]*>", html)
+    assert len(inputs) == 7
+    for inp in inputs:
+        assert "ym-disable-keys" in inp, f"Missing ym-disable-keys on {inp}"
+
+    # Footer links to /privacy
+    assert 'href="/privacy"' in html
+
+
+def test_ym_id_env_validation_and_injection(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Unset -> no Metrica script
+    monkeypatch.delenv("YM_ID", raising=False)
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    with TestClient(create_app()) as client:
+        for route in ("/", "/app", "/privacy"):
+            resp = client.get(route)
+            assert resp.status_code == 200
+            assert "mc.yandex.ru" not in resp.text
+            assert "__SW_YM_ID__" not in resp.text
+
+    # Invalid values -> rejected, not injected (including non-ASCII digits)
+    for bad_id in ("123<script>", "abc", "1234", "1234567890123", "١٢٣٤٥"):
+        monkeypatch.setenv("YM_ID", bad_id)
+        with TestClient(create_app()) as client:
+            for route in ("/", "/app", "/privacy"):
+                resp = client.get(route)
+                assert resp.status_code == 200
+                assert "mc.yandex.ru" not in resp.text
+                assert "<script>alert" not in resp.text
+                assert bad_id not in resp.text
+
+    # Invalid PUBLIC_BASE_URL -> falls back to default without injection
+    monkeypatch.setenv("YM_ID", "98765432")
+    for bad_url in (
+        'https://evil.example/" onclick="x',
+        "https://user:pass@evil.example",
+        "https://@evil.example",
+        "https://evil.example?a=1",
+        "https://evil.example#top",
+        "https://evil.example/a&b",
+        "https://evil.example?",
+        "https://evil.example#",
+    ):
+        monkeypatch.setenv("PUBLIC_BASE_URL", bad_url)
+        with TestClient(create_app()) as client:
+            landing = client.get("/")
+            assert landing.status_code == 200
+            assert "https://second-wave-dksl.mia0.amvera.tech/" in landing.text
+            assert "evil.example" not in landing.text
+
+    # Valid YM_ID & PUBLIC_BASE_URL -> injected cleanly on /, /app, /privacy
+    monkeypatch.setenv("YM_ID", "98765432")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.org/")
+    with TestClient(create_app()) as client:
+        assert client.get("/static/index.html").status_code == 404
+        for route in ("/", "/app", "/privacy"):
+            resp = client.get(route)
+            assert resp.status_code == 200
+            assert "mc.yandex.ru/metrika/tag.js" in resp.text
+            assert 'window.__SW_YM_ID__ = "98765432";' in resp.text
+            assert "webvisor:true" in resp.text
+            assert "https://mc.yandex.ru/watch/98765432" in resp.text
+        assert 'content="https://example.org/"' in client.get("/").text
+        assert 'content="https://example.org/privacy"' in client.get("/privacy").text
 
 
 def test_p1_end_to_end_session_flow_dedup_and_exhaustion() -> None:
@@ -288,3 +485,329 @@ console.log('ALL_JS_TIMER_TESTS_PASSED');
     )
     assert res.returncode == 0, f"Node timer tests failed:\n{res.stderr}\n{res.stdout}"
     assert "ALL_JS_TIMER_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS analytics unit tests")
+def test_js_analytics_active_session_tracker_and_error_allowlist() -> None:
+    analytics_path = (STATIC_DIR / "analytics.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const {{
+  ERROR_CODE_ALLOWLIST,
+  ActiveSessionTracker,
+  normalizeErrorCode,
+  sanitizeParams,
+  trackGoal,
+}} = require({json.dumps(analytics_path)});
+
+// 1. Allowlist has exact 10 known codes and rejects arbitrary values
+assert.strictEqual(ERROR_CODE_ALLOWLIST.length, 10);
+assert.strictEqual(normalizeErrorCode('rate_limited'), 'rate_limited');
+assert.strictEqual(normalizeErrorCode('autoplay_blocked'), 'autoplay_blocked');
+assert.strictEqual(normalizeErrorCode('https://secret.example/?token=123'), 'audio_stream_error');
+assert.strictEqual(normalizeErrorCode('unexpected', 'catalog_unavailable'), 'catalog_unavailable');
+assert.strictEqual(normalizeErrorCode(null, 'not_in_list'), 'audio_stream_error');
+
+// 1b. sanitizeParams filters keys, truncates strings to 64 chars, and defaults playback_error
+const longVal = 'x'.repeat(80);
+assert.deepStrictEqual(
+  sanitizeParams('open_player', {{
+    source: '  ' + longVal + '  ',
+    activity: 'focus',
+    track_url: 'https://example.org/secret',
+    email: 'user@example.org',
+    page: 'landing',
+  }}),
+  {{
+    source: 'x'.repeat(64),
+    activity: 'focus',
+    page: 'landing',
+  }}
+);
+assert.deepStrictEqual(
+  sanitizeParams('playback_error', {{ activity: 'run' }}),
+  {{ activity: 'run', error_code: 'audio_stream_error' }}
+);
+assert.deepStrictEqual(
+  sanitizeParams('playback_error', undefined),
+  {{ error_code: 'audio_stream_error' }}
+);
+assert.deepStrictEqual(
+  sanitizeParams('playback_error', {{ error_code: 'bogus_code', activity: 'gym' }}),
+  {{ error_code: 'audio_stream_error', activity: 'gym' }}
+);
+assert.strictEqual(sanitizeParams('open_player', {{ secret: 'nope' }}), undefined);
+
+// 1c. trackGoal safe no-op when window / __SW_YM_ID__ / window.ym are missing or invalid
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+const ymCalls = [];
+global.window = {{ __SW_YM_ID__: '١٢٣٤٥', ym: (...args) => ymCalls.push(args) }};
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+global.window = {{ __SW_YM_ID__: '1234', ym: (...args) => ymCalls.push(args) }};
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+global.window = {{ __SW_YM_ID__: '12345678' }};
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+global.window = {{
+  __SW_YM_ID__: '12345678',
+  ym: (...args) => ymCalls.push(args),
+}};
+assert.strictEqual(
+  trackGoal('playback_error', {{ activity: 'focus', track_url: 'https://evil.example' }}),
+  true
+);
+assert.strictEqual(ymCalls.length, 1);
+assert.deepStrictEqual(ymCalls[0], [
+  12345678,
+  'reachGoal',
+  'playback_error',
+  {{ activity: 'focus', error_code: 'audio_stream_error' }},
+]);
+delete global.window;
+
+// 2. ActiveSessionTracker: 180s threshold, fires once, dt clamped to 2.0s
+const tracker = new ActiveSessionTracker('focus');
+let t = 10000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 0);
+
+// Clock rollback (negative dt) does not subtract elapsed time
+tracker.elapsedSec = 5;
+t -= 60 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 5);
+tracker.elapsedSec = 0;
+t = 10000;
+tracker.reset('focus');
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+
+// Non-finite nowMs clears lastTickMs and never poisons elapsedSec
+for (const badNow of [NaN, Infinity, -Infinity]) {{
+  assert.strictEqual(tracker.tick({{ nowMs: badNow, isPlaying: true, isTimerRunning: true }}), false);
+  assert.strictEqual(Number.isFinite(tracker.elapsedSec), true);
+  assert.strictEqual(tracker.lastTickMs, null);
+}}
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+
+// Background-tab jump of 5 minutes clamps to 2.0s
+t += 5 * 60 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Pause does not accumulate time and clears lastTickMs
+t += 60 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: false, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Resume sets baseline without counting gap
+t += 30 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Non-running timer (e.g., between Gym rest intervals) pauses accumulation without resetting
+t += 500;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: false }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Multiple Gym rest timers accumulate in the same session
+tracker.activity = 'gym';
+let firedCount = 0;
+for (let i = 0; i < 180; i += 1) {{
+  t += 1000;
+  if (tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }})) {{
+    firedCount += 1;
+  }}
+}}
+assert.strictEqual(firedCount, 1);
+assert.strictEqual(tracker.fired, true);
+assert(tracker.elapsedSec >= 180);
+
+// Subsequent ticks never fire again
+t += 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+
+// Reset clears state completely
+tracker.reset('run');
+assert.strictEqual(tracker.activity, 'run');
+assert.strictEqual(tracker.elapsedSec, 0);
+assert.strictEqual(tracker.fired, false);
+assert.strictEqual(tracker.lastTickMs, null);
+assert.strictEqual(tracker.started, false);
+
+console.log('ALL_JS_ANALYTICS_TESTS_PASSED');
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node analytics tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_ANALYTICS_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS audio engine unit tests")
+def test_js_audio_engine_playback_state_and_error_suppression() -> None:
+    engine_path = (STATIC_DIR / "audio-engine.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const vm = require('vm');
+const fs = require('fs');
+
+function createFakeAudio() {{
+  const listeners = new Map();
+  let srcVal = '';
+  const el = {{
+    paused: true,
+    ended: false,
+    seeking: false,
+    readyState: 0,
+    volume: 1,
+    duration: 180,
+    currentTime: 0,
+    crossOrigin: '',
+    preload: '',
+    playImpl: async () => {{ el.paused = false; }},
+    addEventListener(type, fn) {{
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    }},
+    dispatch(type) {{
+      for (const fn of (listeners.get(type) || [])) fn();
+    }},
+    getAttribute(name) {{
+      return name === 'src' && srcVal ? srcVal : null;
+    }},
+    removeAttribute(name) {{
+      if (name === 'src') srcVal = '';
+    }},
+    load() {{}},
+    play() {{
+      return el.playImpl();
+    }},
+    pause() {{
+      el.paused = true;
+      el.dispatch('pause');
+    }},
+  }};
+  Object.defineProperty(el, 'src', {{
+    get: () => srcVal,
+    set: (v) => {{ srcVal = String(v); }},
+    enumerable: true,
+  }});
+  return el;
+}}
+
+global.window = {{}};
+vm.runInThisContext(fs.readFileSync({json.dumps(engine_path)}, 'utf8'));
+const AudioEngine = global.SecondWaveAudioEngine;
+
+(async () => {{
+  const errors = [];
+  const fakeAudio = createFakeAudio();
+  const engine = new AudioEngine({{
+    audioElement: fakeAudio,
+    onPlayError: (msg) => errors.push(msg),
+  }});
+
+  // Initial state: not playing
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  // Start valid track and transition through buffering/seeking/play/pause/ended/stopAll
+  await engine.playTrack({{ audio_url: 'https://example.org/t1.mp3', title: 'T1', artist: 'A1' }}, 'Фокус');
+  assert.strictEqual(engine.isActuallyPlaying(), false); // still buffering, readyState < 3
+
+  fakeAudio.readyState = 4;
+  fakeAudio.dispatch('canplay');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  fakeAudio.dispatch('waiting');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.dispatch('timeupdate');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  fakeAudio.dispatch('stalled');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.dispatch('canplay');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  fakeAudio.seeking = true;
+  fakeAudio.dispatch('seeking');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.seeking = false;
+  fakeAudio.readyState = 2;
+  fakeAudio.dispatch('seeked');
+  assert.strictEqual(engine.isActuallyPlaying(), false); // still < 3
+
+  fakeAudio.readyState = 3;
+  fakeAudio.dispatch('seeked');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  // Mid-playback error after playTrack resolved MUST fire onPlayError exactly once
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 1);
+
+  // Pause & ended
+  fakeAudio.pause();
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.paused = false;
+  fakeAudio.ended = true;
+  fakeAudio.dispatch('ended');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  // stopAll clears state and suppresses spurious error
+  engine.stopAll();
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 1);
+
+  // Error emitted DURING playTrack (before rejection) is suppressed (auto-skip path handles it)
+  fakeAudio.playImpl = async () => {{
+    fakeAudio.dispatch('error');
+    const e = new Error('load failed');
+    e.name = 'NotSupportedError';
+    throw e;
+  }};
+  await assert.rejects(() => engine.playTrack({{ audio_url: 'https://example.org/bad1.mp3', title: 'B1', artist: 'A' }}, 'Фокус'));
+  assert.strictEqual(errors.length, 1);
+
+  // Late error emitted RIGHT AFTER playTrack rejects is also suppressed
+  fakeAudio.playImpl = async () => {{
+    const e = new Error('load failed');
+    e.name = 'NotSupportedError';
+    throw e;
+  }};
+  await assert.rejects(() => engine.playTrack({{ audio_url: 'https://example.org/bad2.mp3', title: 'B2', artist: 'A' }}, 'Фокус'));
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 1);
+
+  // Subsequent NotAllowedError -> resume -> mid-playback error MUST fire onPlayError once
+  fakeAudio.playImpl = async () => {{
+    const e = new Error('autoplay blocked');
+    e.name = 'NotAllowedError';
+    throw e;
+  }};
+  await assert.rejects(() => engine.playTrack({{ audio_url: 'https://example.org/t2.mp3', title: 'T2', artist: 'A' }}, 'Фокус'));
+  fakeAudio.playImpl = async () => {{ fakeAudio.paused = false; fakeAudio.ended = false; fakeAudio.readyState = 4; }};
+  await engine.resume();
+  fakeAudio.dispatch('playing');
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 2);
+
+  console.log('ALL_JS_AUDIO_ENGINE_TESTS_PASSED');
+}})().catch((err) => {{
+  console.error(err);
+  process.exit(1);
+}});
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node audio engine tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_AUDIO_ENGINE_TESTS_PASSED" in res.stdout

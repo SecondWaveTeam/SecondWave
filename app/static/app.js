@@ -15,6 +15,24 @@
     RunIntervalTimer,
   } = window.SecondWaveTimers;
   const AudioEngine = window.SecondWaveAudioEngine;
+  const analytics = window.SecondWaveAnalytics || null;
+  const VALID_ACTIVITIES = ["focus", "gym", "run"];
+
+  function trackGoal(goalName, params) {
+    if (analytics && typeof analytics.trackGoal === "function") {
+      analytics.trackGoal(goalName, params);
+    }
+  }
+
+  function getInitialActivityFromQuery() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requested = (params.get("activity") || "").trim().toLowerCase();
+      return VALID_ACTIVITIES.includes(requested) ? requested : "focus";
+    } catch (_err) {
+      return "focus";
+    }
+  }
 
   const ACTIVITY_LABELS = { focus: "Фокус", gym: "Зал", run: "Бег" };
   const ACTIVITY_META = {
@@ -41,6 +59,10 @@
     activitiesById: {},
     activity: "focus",
     bpmPreset: "medium",
+    activeBpmPreset: null,
+    queueBpmPreset: null,
+    bpmRequestVersion: 0,
+    activeRefillVersion: -1,
     theme: "light",
     sessionActive: false,
     loading: false,
@@ -55,6 +77,7 @@
     switchingTrack: false,
     consecutiveTrackFailures: 0,
     isPlaying: false,
+    playbackStartedSent: false,
     lastNoiseLevel: DEFAULT_NOISE_LEVEL,
     cueTimers: {},
     focusCustomOpen: false,
@@ -81,6 +104,7 @@
     playedCountDesktop: document.getElementById("played-count-desktop"),
     runBpmPanel: document.getElementById("run-bpm-panel"),
     bpmBtns: Array.from(document.querySelectorAll("#bpm-presets .bpm-btn")),
+    bpmPendingHint: document.getElementById("bpm-pending-hint"),
 
     btnStartSession: document.getElementById("btn-start-session"),
     btnStartLabel: document.getElementById("btn-start-label"),
@@ -318,16 +342,25 @@
     }
   }
 
+  const sessionTracker = analytics ? new analytics.ActiveSessionTracker("focus") : null;
+
   // Audio engine
   const audio = new AudioEngine({
     audioElement: els.audioEl,
     onEnded: () => playNextTrack(),
     onNextTrack: () => playNextTrack(),
+    onActualPlaying: () => {
+      if (state.sessionActive && !state.playbackStartedSent) {
+        state.playbackStartedSent = true;
+        trackGoal("playback_started", { activity: state.activity });
+      }
+    },
     onPlayError: (msg) => {
       showError({
         title: "Ошибка воспроизведения",
         message: msg,
         actions: ["retry"],
+        code: "audio_stream_error",
       });
     },
     onPlayStateChange: (isPlaying) => {
@@ -392,7 +425,12 @@
     els.errorActions.textContent = "";
   }
 
-  function showError({ title, message, actions = [] }) {
+  function showError({ title, message, actions = [], code = "audio_stream_error" }) {
+    const safeCode = analytics
+      ? analytics.normalizeErrorCode(code, "audio_stream_error")
+      : "audio_stream_error";
+    trackGoal("playback_error", { activity: state.activity, error_code: safeCode });
+
     els.errorTitle.textContent = title || "Ошибка каталога";
     els.errorMessage.textContent = message || "Не удалось получить треки.";
     els.errorActions.textContent = "";
@@ -480,11 +518,18 @@
     if (state.loading) return;
     hideError();
     setLoadingVisual(true);
+    const reqVersion = state.bpmRequestVersion;
+    const reqActivity = state.activity;
+    const reqBpmPreset = state.bpmPreset;
 
     try {
       await audio.ensureContext();
       const tracks = await requestTracksBatch();
+      if (state.activity !== reqActivity || state.bpmRequestVersion !== reqVersion) {
+        return;
+      }
       state.queue = tracks.filter((t) => !state.excludedTrackIds.has(t.id));
+      state.queueBpmPreset = reqActivity === "run" ? reqBpmPreset : null;
       state.sessionActive = true;
       els.stageMeta.classList.remove("hidden");
       els.btnStartSession.classList.add("hidden");
@@ -492,10 +537,14 @@
       updateOrbState();
       await playNextTrack();
     } catch (err) {
+      if (state.activity !== reqActivity || state.bpmRequestVersion !== reqVersion) {
+        return;
+      }
       showError({
         title: "Не удалось запустить поток",
         message: err.message,
         actions: err.actions || ["retry"],
+        code: err.code || "catalog_unavailable",
       });
     } finally {
       setLoadingVisual(false);
@@ -503,24 +552,48 @@
   }
 
   async function refillQueue() {
-    if (state.refilling || !state.sessionActive) return;
+    if (!state.sessionActive) return;
+    const reqVersion = state.bpmRequestVersion;
+    if (state.refilling && state.activeRefillVersion === reqVersion) return;
+    const reqActivity = state.activity;
+    const reqBpmPreset = state.bpmPreset;
     state.refilling = true;
+    state.activeRefillVersion = reqVersion;
     try {
       const tracks = await requestTracksBatch();
+      if (
+        !state.sessionActive ||
+        state.activity !== reqActivity ||
+        state.bpmRequestVersion !== reqVersion
+      ) {
+        return;
+      }
       const existingIds = new Set(state.queue.map((t) => t.id));
       const fresh = tracks.filter(
         (t) => !state.excludedTrackIds.has(t.id) && !existingIds.has(t.id)
       );
       state.queue.push(...fresh);
+      state.queueBpmPreset = reqActivity === "run" ? reqBpmPreset : null;
       renderQueueMeta();
     } catch (err) {
+      if (
+        !state.sessionActive ||
+        state.activity !== reqActivity ||
+        state.bpmRequestVersion !== reqVersion
+      ) {
+        return;
+      }
       showError({
         title: "Очередь не пополнилась",
         message: err.message,
         actions: err.actions || ["retry"],
+        code: err.code || "catalog_unavailable",
       });
     } finally {
-      state.refilling = false;
+      if (state.activeRefillVersion === reqVersion) {
+        state.refilling = false;
+        state.activeRefillVersion = -1;
+      }
     }
   }
 
@@ -546,6 +619,12 @@
       const nextTrack = state.queue.shift();
       state.currentTrack = nextTrack;
       state.currentTrackCounted = false;
+      if (state.activity === "run") {
+        state.activeBpmPreset = state.queueBpmPreset || state.bpmPreset;
+      } else {
+        state.activeBpmPreset = null;
+      }
+      updateBpmPendingHint();
       state.excludedTrackIds.add(nextTrack.id);
       renderTrack(nextTrack);
       renderQueueMeta();
@@ -580,6 +659,7 @@
             ? "Нажмите «Продолжить» для запуска звука."
             : "Трек недоступен на стороне каталога. Нажмите «Следующий трек» или «Повторить».",
           actions: ["retry"],
+          code: isAutoplayBlocked ? "autoplay_blocked" : "audio_stream_error",
         });
         els.btnPlayPause.disabled = false;
         els.btnNextTrack.disabled = false;
@@ -601,6 +681,11 @@
     hideError();
 
     state.sessionActive = false;
+    state.activeBpmPreset = null;
+    state.queueBpmPreset = null;
+    state.bpmRequestVersion += 1;
+    state.activeRefillVersion = -1;
+    state.refilling = false;
     state.queue = [];
     state.currentTrack = null;
     state.currentTrackCounted = false;
@@ -608,6 +693,11 @@
     state.playedCount = 0;
     state.switchingTrack = false;
     state.consecutiveTrackFailures = 0;
+    state.playbackStartedSent = false;
+    if (sessionTracker) {
+      sessionTracker.reset(state.activity);
+    }
+    updateBpmPendingHint();
 
     syncNoiseUI(0);
     els.stageMeta.classList.add("hidden");
@@ -636,8 +726,9 @@
     els.trackArtist.textContent = track.artist;
     if (els.trackLicense) {
       const providerLabel = track.provider ? String(track.provider).toUpperCase() : "";
+      const bpmLabel = Number.isFinite(track.bpm) && track.bpm > 0 ? `${Math.round(track.bpm)} BPM` : "";
       const licenseLabel = track.license ? String(track.license) : "";
-      els.trackLicense.textContent = [providerLabel, licenseLabel].filter(Boolean).join(", ");
+      els.trackLicense.textContent = [providerLabel, bpmLabel, licenseLabel].filter(Boolean).join(" · ");
     }
     els.trackLink.href = track.track_url;
     els.trackAttribution.classList.remove("hidden");
@@ -666,6 +757,9 @@
   function applyActivitySwitch(nextActivity) {
     endSession();
     state.activity = nextActivity;
+    if (sessionTracker) {
+      sessionTracker.reset(nextActivity);
+    }
     setFocusCustomOpen(false);
     setRunCustomOpen(false);
 
@@ -689,8 +783,27 @@
     renderTimers();
   }
 
+  function updateBpmPendingHint() {
+    if (!els.bpmPendingHint) return;
+    const isPending =
+      state.sessionActive &&
+      state.activity === "run" &&
+      Boolean(state.currentTrack) &&
+      Boolean(state.activeBpmPreset) &&
+      state.activeBpmPreset !== state.bpmPreset;
+    if (isPending) {
+      els.bpmPendingHint.textContent = "Новый темп применится со следующего трека";
+      els.bpmPendingHint.classList.remove("hidden");
+    } else {
+      els.bpmPendingHint.textContent = "";
+      els.bpmPendingHint.classList.add("hidden");
+    }
+  }
+
   function setBpmPreset(preset) {
+    if (preset === state.bpmPreset) return;
     state.bpmPreset = preset;
+    state.bpmRequestVersion += 1;
     els.bpmBtns.forEach((btn) => {
       const active = btn.dataset.bpm === preset;
       btn.classList.toggle("active", active);
@@ -698,8 +811,24 @@
     });
     if (state.sessionActive && state.activity === "run") {
       state.queue = [];
-      state.excludedTrackIds.clear();
-      playNextTrack();
+      state.queueBpmPreset = null;
+      renderQueueMeta();
+      updateBpmPendingHint();
+      refillQueue();
+    } else {
+      updateBpmPendingHint();
+    }
+  }
+
+  function tickSessionTracker() {
+    if (!sessionTracker) return;
+    const reached3m = sessionTracker.tick({
+      nowMs: Date.now(),
+      isPlaying: state.sessionActive && audio.isActuallyPlaying(),
+      isTimerRunning: isAnyTimerRunning(),
+    });
+    if (reached3m) {
+      trackGoal("active_session_3m", { activity: state.activity });
     }
   }
 
@@ -728,6 +857,7 @@
     els.runTogglePauseIcon.classList.toggle("hidden", !r.running);
 
     updateWakeLockAndPauseNotice();
+    tickSessionTracker();
   }
 
   // Event bindings
@@ -831,6 +961,7 @@
       focusTimer.pause();
     } else {
       focusTimer.start();
+      trackGoal("timer_started", { activity: "focus" });
     }
     renderTimers();
   });
@@ -860,6 +991,7 @@
       btn.classList.add("active");
       btn.setAttribute("aria-pressed", "true");
       gymTimer.start(Number(btn.dataset.sec));
+      trackGoal("timer_started", { activity: "gym" });
       renderTimers();
     });
   });
@@ -935,6 +1067,7 @@
       runTimer.pause();
     } else {
       runTimer.start();
+      trackGoal("timer_started", { activity: "run" });
     }
     renderTimers();
   });
@@ -1036,6 +1169,10 @@
   syncRangeProgress(els.noiseVolume);
   syncFocusCustomChip();
   syncRunCustomChip();
+  const initialActivity = getInitialActivityFromQuery();
+  if (initialActivity !== "focus") {
+    applyActivitySwitch(initialActivity);
+  }
   updateOrbState();
   loadActivities();
   renderTimers();

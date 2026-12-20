@@ -1103,6 +1103,93 @@ button:disabled {
   color: var(--sw-text-muted);
 }
 
+.footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--sw-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.footer-links a:hover {
+  color: var(--sw-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Cookie notice banner (shown only when YM_ID is active) */
+.cookie-banner {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--sw-border-strong);
+  background-color: var(--sw-bg);
+  color: var(--sw-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  z-index: 40;
+  box-shadow: var(--sw-panel-shadow);
+}
+
+.cookie-banner-text {
+  margin: 0;
+  flex: 1 1 260px;
+  text-wrap: pretty;
+}
+
+.cookie-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  flex-shrink: 0;
+}
+
+.cookie-banner-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+  color: var(--sw-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.cookie-banner-btn {
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
@@ -1476,15 +1563,29 @@ button:disabled {
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .sw-orb-shell[data-playing="true"] .sw-orb-core {
+    animation: none !important;
     animation-play-state: paused;
     transform: none;
   }
 
-  .icon-loader {
-    animation: none;
+  .icon-loader,
+  .sw-orb-clipped,
+  .sw-press,
+  .sw-press:active:not(:disabled),
+  .switch-track,
+  .switch-thumb,
+  .sw-range::-webkit-slider-thumb {
+    transition: none !important;
+    animation: none !important;
   }
 
   .sw-press:active:not(:disabled) {
     transform: none;
   }
+}
+
+.bpm-pending-hint {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: var(--sw-warn-text);
 }

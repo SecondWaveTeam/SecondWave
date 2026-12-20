@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 import logging
 import os
 import re
@@ -12,7 +13,7 @@ import re
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -44,6 +45,77 @@ from app.services import TrackService
 
 logger = logging.getLogger("second_wave.app")
 _SECRET_QUERY_RE = re.compile(r"(client_id|from|token|signature)=[^&\s\"']+", re.IGNORECASE)
+DEFAULT_PUBLIC_BASE_URL = "https://second-wave-dksl.mia0.amvera.tech"
+_YM_ID_RE = re.compile(r"^[0-9]{5,12}$", re.ASCII)
+_UNSAFE_HTML_CHARS_RE = re.compile(r"""["'<>\\]""")
+
+
+def _parse_ym_id(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    candidate = raw.strip()
+    return candidate if _YM_ID_RE.fullmatch(candidate) else None
+
+
+def _parse_public_base_url(raw: str | None) -> str:
+    if not raw:
+        return DEFAULT_PUBLIC_BASE_URL
+    candidate = raw.strip().rstrip("/")
+    if not candidate or _UNSAFE_HTML_CHARS_RE.search(candidate):
+        return DEFAULT_PUBLIC_BASE_URL
+    if any(ch.isspace() for ch in candidate) or "&" in candidate:
+        return DEFAULT_PUBLIC_BASE_URL
+    parsed = urlsplit(candidate)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or "@" in parsed.netloc
+        or parsed.query
+        or parsed.fragment
+        or "?" in candidate
+        or "#" in candidate
+    ):
+        return DEFAULT_PUBLIC_BASE_URL
+    return candidate
+
+
+def _build_ym_head_snippet(ym_id: str) -> str:
+    return (
+        f'<script>window.__SW_YM_ID__ = "{ym_id}";</script>\n'
+        "  <script>\n"
+        "    (function(m,e,t,r,i,k,a){\n"
+        "      m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};\n"
+        "      m[i].l=1*new Date();\n"
+        "      for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}\n"
+        "      k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)\n"
+        "    })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js', 'ym');\n"
+        f"    ym({ym_id}, 'init', {{clickmap:true, trackLinks:true, accurateTrackBounce:true, webvisor:true}});\n"
+        "  </script>"
+    )
+
+
+def _build_ym_noscript_snippet(ym_id: str) -> str:
+    return (
+        f'<noscript><div><img src="https://mc.yandex.ru/watch/{ym_id}" '
+        'style="position:absolute; left:-9999px;" alt="" /></div></noscript>'
+    )
+
+
+def _render_html_template(
+    template_path: Path,
+    *,
+    ym_id: str | None,
+    public_base_url: str,
+) -> HTMLResponse:
+    html = template_path.read_text(encoding="utf-8")
+    head_snippet = _build_ym_head_snippet(ym_id) if ym_id else ""
+    noscript_snippet = _build_ym_noscript_snippet(ym_id) if ym_id else ""
+    html = html.replace("<!-- YM_HEAD -->", head_snippet)
+    html = html.replace("<!-- YM_NOSCRIPT -->", noscript_snippet)
+    html = html.replace("{{PUBLIC_BASE_URL}}", public_base_url)
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-cache"})
 
 
 class _RedactSecretsFilter(logging.Filter):
@@ -208,6 +280,10 @@ def create_app() -> FastAPI:
     app.state.trusted_proxy_hops = parse_rate_limit_env(
         "RATE_LIMIT_TRUSTED_PROXY_HOPS", DEFAULT_TRUSTED_PROXY_HOPS
     )
+    ym_id = _parse_ym_id(os.getenv("YM_ID"))
+    public_base_url = _parse_public_base_url(os.getenv("PUBLIC_BASE_URL"))
+    app.state.ym_id = ym_id
+    app.state.public_base_url = public_base_url
 
     def get_track_service(request: Request) -> TrackService:
         return request.app.state.track_service
@@ -271,16 +347,48 @@ def create_app() -> FastAPI:
             headers=headers,
         )
 
-    static_dir = Path(__file__).resolve().parent / "static"
+    app_dir = Path(__file__).resolve().parent
+    static_dir = app_dir / "static"
+    templates_dir = app_dir / "templates"
     if static_dir.is_dir():
         app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
-        @app.get("/", include_in_schema=False)
-        async def serve_index() -> FileResponse:
-            return FileResponse(
-                static_dir / "index.html",
-                headers={"Cache-Control": "no-cache"},
-            )
+        favicon_path = static_dir / "favicon.svg"
+        if favicon_path.is_file():
+            @app.get("/favicon.svg", include_in_schema=False)
+            async def serve_favicon() -> FileResponse:
+                return FileResponse(favicon_path, media_type="image/svg+xml")
+
+    if templates_dir.is_dir():
+        landing_path = templates_dir / "landing.html"
+        if landing_path.is_file():
+            @app.get("/", include_in_schema=False)
+            async def serve_landing() -> HTMLResponse:
+                return _render_html_template(
+                    landing_path,
+                    ym_id=ym_id,
+                    public_base_url=public_base_url,
+                )
+
+        index_path = templates_dir / "index.html"
+        if index_path.is_file():
+            @app.get("/app", include_in_schema=False)
+            async def serve_player() -> HTMLResponse:
+                return _render_html_template(
+                    index_path,
+                    ym_id=ym_id,
+                    public_base_url=public_base_url,
+                )
+
+        privacy_path = templates_dir / "privacy.html"
+        if privacy_path.is_file():
+            @app.get("/privacy", include_in_schema=False)
+            async def serve_privacy() -> HTMLResponse:
+                return _render_html_template(
+                    privacy_path,
+                    ym_id=ym_id,
+                    public_base_url=public_base_url,
+                )
 
     app.state.get_track_service_dep = get_track_service
     app.state.get_audio_client_dep = get_audio_client

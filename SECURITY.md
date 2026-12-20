@@ -12,7 +12,7 @@
 - **Видимость в коде браузера и ответах API:**
   - `JAMENDO_CLIENT_ID` используется только на сервере в `app/providers/jamendo.py`.
   - В `app/main.py` подключён фильтр логов `_RedactSecretsFilter`, который маскирует `client_id`, `token`, `api_key`, `secret`, `authorization` в логах (покрыто регрессионными тестами `test_fr007_catalog_unavailable_and_no_secret_leak`, `test_jamendo_headers_next_secret_never_leaks_in_response_or_logs`, `test_redact_secrets_filter_scrubs_all_secret_params_in_msg_and_args`).
-  - Тест `test_frontend_has_no_secrets_trackers_or_yandex_refs` проверяет все файлы `app/static/*` на отсутствие `JAMENDO_CLIENT_ID`, `client_id`, Google-трекеров и `localStorage`.
+  - Тест `test_frontend_has_no_secrets_trackers_or_yandex_refs` проверяет все файлы `app/static/` и `app/templates/` на отсутствие `JAMENDO_CLIENT_ID`, Google-трекеров, Google Fonts и `localStorage`.
 
 ---
 
@@ -50,4 +50,4 @@
 | 2-хоповый редирект Audius → Cloudflare R2 в `/api/audio` | **Исправлено** | Добавлен redirect-only allowlist `.r2.cloudflarestorage.com` с блокировкой прямых запросов к R2 (`403`); регрессионный тест `test_audio_proxy_follows_two_hop_audius_r2_redirect`. |
 | Отсутствие rate limit на `POST /api/tracks` и `GET /api/audio` (риск выжечь квоту Jamendo или положить контейнер при наплыве) | **Исправлено** | In-memory скользящее окно (`app/rate_limit.py`, `429 rate_limited`, `Retry-After`) с обезличенными ключами без логирования IP; тесты в `tests/test_rate_limit.py`. |
 | Проверка на боевом стенде Amvera (`d17b098`) | **Частично закрыто (20.12)** | Независимой проверкой прода подтверждены `GET /api/health` (`200`, `766 ms`), отсутствие секретов и `.innerHTML` в `/static/*` и `POST /api/tracks`, отклонение `<script>` (`422`) и 8 SSRF-проб (`400`/`403`, прямой R2 → `403`). Осталось: ручной перезапуск в панели Amvera с замером `< 30 с` и проверка Push Protection в GitHub. |
-| Подключение Яндекс Метрики перед запуском на Product Radar | **В плане (Трек B)** | Вместе со счётчиком добавить уведомление о cookie, страницу Политики ПДн и отключить запись полей ввода в Вебвизоре (`ym-disable-keys`). |
+| Подключение Яндекс Метрики перед запуском на Product Radar | **Реализовано в коде (ждёт настройки `YM_ID`)** | Добавлены маршруты `/`, `/app`, `/privacy`, валидация `YM_ID` (`^\d{5,12}$`) и `PUBLIC_BASE_URL`, класс `ym-disable-keys` на всех 7 `<input>` и плашка cookie на `sessionStorage` ([docs/analytics.md](docs/analytics.md)). Перед запуском выставить `YM_ID` и отключить запись ввода в панели Вебвизора. |

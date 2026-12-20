@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" id="meta-theme-color" content="#fdfcfc" />
+  <title>Политика обработки данных и cookie — Second Wave</title>
+  <meta name="description" content="Как Second Wave работает с данными, файлами cookie и обезличенной веб-аналитикой Яндекс Метрики." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta property="og:url" content="{{PUBLIC_BASE_URL}}/privacy" />
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="stylesheet" href="/static/landing.css" />
+  <!-- YM_HEAD -->
+  <script src="/static/analytics.js" defer></script>
+  <script src="/static/landing.js" defer></script>
+</head>
+<body>
+  <!-- YM_NOSCRIPT -->
+  <div class="page-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="/" class="brand">
+          <svg
+            class="brand-mark"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 10.2C4.7 6.8 7.3 6.8 9.5 10.2C11.7 13.6 14.3 13.6 16.5 10.2C18.7 6.8 21.3 6.8 23.5 10.2"
+              stroke="#0447ff"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+            <path
+              d="M2.5 16.2C4.7 12.8 7.3 12.8 9.5 16.2C11.7 19.6 14.3 19.6 16.5 16.2C18.7 12.8 21.3 12.8 23.5 16.2"
+              stroke="#ff4704"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span class="brand-name">Second Wave</span>
+        </a>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="theme-toggle sw-press"
+            id="btn-theme-toggle"
+            aria-label="Включить тёмную тему"
+          >
+            <svg class="icon icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg class="icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+          <a href="/app" class="btn-outline-pill header-cta sw-press" data-analytics-open-player="header">
+            <span class="header-cta-full">Открыть плеер</span>
+            <span class="header-cta-short">Плеер</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="prose-main">
+      <article class="prose-article">
+        <h1 class="prose-title">Политика обработки данных и cookie</h1>
+        <p class="prose-lead">Second Wave — бесплатный учебный некоммерческий проект без регистрации, аккаунтов и собственной базы данных. Ниже описано, какие технические данные обрабатываются при работе сайта и как ими управлять.</p>
+
+        <section class="prose-section">
+          <h2>1. О сервисе и контакт</h2>
+          <p>Сервис создан учебной командой Second Wave и доступен по адресу <a href="/" class="domain-nowrap">second-wave-dksl.mia0.amvera.tech</a>.</p>
+          <p>По вопросам работы с данными, файлами cookie и работой плеера можно написать в Telegram: <a href="https://t.me/TapaemHamsterCombat" target="_blank" rel="noopener noreferrer" data-analytics-feedback="privacy">@TapaemHamsterCombat</a>.</p>
+        </section>
+
+        <section class="prose-section">
+          <h2>2. Без регистрации и базы данных</h2>
+          <p>В сервисе нет аккаунтов, паролей, профилей, платёжных форм и полей для ввода имени, почты или телефона. Вся очередь треков, громкость и состояние таймера живут только в оперативной памяти открытой вкладки браузера и сбрасываются при её закрытии.</p>
+          <p>Сервер не ведёт базу данных, не хранит историю прослушиваний, не записывает IP-адреса в журналы доступа (access-логи отключены) и не сохраняет настройки пользователя в постоянном хранилище браузера между визитами.</p>
+        </section>
+
+        <section class="prose-section">
+          <h2>3. Веб-аналитика и файлы cookie</h2>
+          <p>Чтобы понимать, понятен ли первый экран и какие режимы реально используют, на сайте может подключаться российский сервис веб-аналитики Яндекс Метрика (ООО «ЯНДЕКС»). Зарубежные рекламные и аналитические трекеры, а также сторонние шрифты не используются.</p>
+          <p>В Яндекс Метрику могут передаваться технические параметры визита (адрес страницы, источник перехода по UTM-меткам, тип браузера и устройства), а также обезличенные события без персональных данных:</p>
+          <ul>
+            <li><code>open_player</code> — переход со страницы описания в плеер (место клика);</li>
+            <li><code>playback_started</code> — фактический старт воспроизведения аудио (выбранный режим);</li>
+            <li><code>timer_started</code> — запуск таймера (выбранный режим);</li>
+            <li><code>active_session_3m</code> — 3 минуты реального воспроизведения с включённым таймером в одной сессии (выбранный режим);</li>
+            <li><code>playback_error</code> — показ технической ошибки воспроизведения (режим и фиксированный код ошибки);</li>
+            <li><code>feedback_click</code> — переход по ссылке обратной связи в Telegram (страница).</li>
+          </ul>
+          <p>При подключённом счётчике Яндекс Метрика инициализируется с включённым Вебвизором и отключённой записью содержимого полей ввода в настройках счётчика. Все поля ввода и ползунки плеера дополнительно помечены классом <code>ym-disable-keys</code>, чтобы вводимые значения не фиксировались.</p>
+          <p>Хранилище <code>sessionStorage</code> используется исключительно для того, чтобы скрыть плашку с уведомлением о файлах cookie внутри текущей вкладки после нажатия «Понятно».</p>
+        </section>
+
+        <section class="prose-section">
+          <h2>4. Проксирование аудио и внешние каталоги</h2>
+          <p>Музыкальные подборки запрашиваются из открытых каталогов <a href="https://www.jamendo.com/" target="_blank" rel="noopener noreferrer">Jamendo</a> (режим «Фокус») и <a href="https://audius.co/" target="_blank" rel="noopener noreferrer">Audius</a> («Зал» и «Бег»). Аудиопотоки передаются через прокси-маршрут сервиса с заголовком <code>Cache-Control: no-store</code> — файлы треков не сохраняются на сервере.</p>
+          <p>При переходе по ссылке «Открыть трек у автора» или по ссылкам на внешние сайты в подвале начинают действовать политики соответствующих площадок.</p>
+        </section>
+
+        <section class="prose-section">
+          <h2>5. Управление cookie и обратная связь</h2>
+          <p>Вы можете в любой момент ограничить или удалить файлы cookie в настройках своего браузера либо воспользоваться блокировщиком веб-аналитики. На работу музыки и таймеров это не влияет.</p>
+          <p>Если вы хотите сообщить о проблеме или задать вопрос о данных, напишите в Telegram: <a href="https://t.me/TapaemHamsterCombat" target="_blank" rel="noopener noreferrer" data-analytics-feedback="privacy">@TapaemHamsterCombat</a>.</p>
+        </section>
+
+        <div class="prose-actions">
+          <a href="/" class="btn-outline-pill sw-press">На главную</a>
+          <a href="/app" class="btn-primary-pill sw-press" data-analytics-open-player="privacy">Открыть плеер</a>
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div class="footer-brand-col">
+          <p class="footer-note">Second Wave — учебный некоммерческий проект. Без регистрации и базы данных.</p>
+        </div>
+        <div class="footer-links-col">
+          <nav class="footer-links" aria-label="Ссылки">
+            <a href="/">О сервисе</a>
+            <a href="/app">Плеер</a>
+            <a href="https://t.me/TapaemHamsterCombat" target="_blank" rel="noopener noreferrer" data-analytics-feedback="privacy">Telegram</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
