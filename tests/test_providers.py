@@ -259,6 +259,70 @@ def test_audius_provider_rejects_ungated_false_or_out_of_range_bpm() -> None:
     assert [t.id for t in tracks] == ["ok1"]
 
 
+def test_audius_provider_prioritizes_custom_bpm_preserving_order() -> None:
+    payload = {
+        "data": [
+            {
+                "id": "auto1",
+                "title": "Auto BPM 1",
+                "user": {"name": "A"},
+                "permalink": "/a/auto1",
+                "duration": 200,
+                "bpm": 184.6,
+                "is_custom_bpm": False,
+                "is_streamable": True,
+                "is_stream_gated": False,
+                "access": {"stream": True},
+            },
+            {
+                "id": "custom1",
+                "title": "Custom BPM 1",
+                "user": {"name": "B"},
+                "permalink": "/b/custom1",
+                "duration": 200,
+                "bpm": 176.0,
+                "is_custom_bpm": True,
+                "is_streamable": True,
+                "is_stream_gated": False,
+                "access": {"stream": True},
+            },
+            {
+                "id": "auto2",
+                "title": "Auto BPM 2",
+                "user": {"name": "C"},
+                "permalink": "/c/auto2",
+                "duration": 200,
+                "bpm": 178.2,
+                "is_custom_bpm": False,
+                "is_streamable": True,
+                "is_stream_gated": False,
+                "access": {"stream": True},
+            },
+            {
+                "id": "custom2",
+                "title": "Custom BPM 2",
+                "user": {"name": "D"},
+                "permalink": "/d/custom2",
+                "duration": 200,
+                "bpm": 180.0,
+                "is_custom_bpm": True,
+                "is_streamable": True,
+                "is_stream_gated": False,
+                "access": {"stream": True},
+            },
+        ]
+    }
+
+    async def _run() -> list[TrackItem]:
+        transport = httpx.MockTransport(lambda _req: httpx.Response(200, json=payload))
+        async with httpx.AsyncClient(transport=transport) as client:
+            provider = AudiusProvider(client=client)
+            return await provider.fetch_tracks(RunTracksRequest(activity="run", bpm_preset="fast"))
+
+    tracks = asyncio.run(_run())
+    assert [t.id for t in tracks] == ["custom1", "custom2", "auto1", "auto2"]
+
+
 # ---------------------------------------------------------------------------
 # Integration tests: POST /api/tracks, deduplication, FR-007, logging, secrets
 # ---------------------------------------------------------------------------

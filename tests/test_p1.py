@@ -113,6 +113,7 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
         'data-bpm="easy"',
         'data-bpm="medium"',
         'data-bpm="fast"',
+        'id="bpm-pending-hint"',
     ):
         assert marker in html
     # FR-004: Timers & brown noise & pause warning
