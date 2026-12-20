@@ -94,7 +94,7 @@ def test_health_and_static_assets_served() -> None:
         privacy = client.get("/privacy")
         assert privacy.status_code == 200
         assert privacy.headers.get("cache-control") == "no-cache"
-        assert "Данные и cookie" in privacy.text
+        assert "Политика обработки данных и cookie" in privacy.text
         assert "/static/analytics.js" in privacy.text
 
         favicon = client.get("/favicon.svg")
@@ -104,10 +104,93 @@ def test_health_and_static_assets_served() -> None:
 
         assert client.get("/static/index.html").status_code == 404
 
-        for asset in ("analytics.js", "timers.js", "audio-engine.js", "app.js", "styles.css", "favicon.svg"):
+        for asset in (
+            "analytics.js",
+            "timers.js",
+            "audio-engine.js",
+            "app.js",
+            "styles.css",
+            "landing.css",
+            "landing.js",
+            "favicon.svg",
+        ):
             resp = client.get(f"/static/{asset}")
             assert resp.status_code == 200
             assert len(resp.text) > 100
+
+        for binary_asset in (
+            "assets/og-cover.png",
+            "assets/screen-focus-desktop.png",
+            "assets/screen-gym-desktop.png",
+            "assets/screen-run-desktop.png",
+            "assets/screen-focus-mobile.png",
+        ):
+            resp = client.get(f"/static/{binary_asset}")
+            assert resp.status_code == 200
+            assert len(resp.content) > 1000
+
+
+def test_landing_and_privacy_invariants() -> None:
+    with _make_mocked_client() as client:
+        landing = client.get("/")
+        assert landing.status_code == 200
+        html = landing.text
+
+        for marker in (
+            'property="og:title"',
+            'property="og:description"',
+            'property="og:image"',
+            "/static/assets/og-cover.png",
+            'name="twitter:card"',
+            'href="/static/favicon.svg"',
+            'href="/static/landing.css"',
+            'src="/static/landing.js"',
+            'href="/app"',
+            'data-analytics-open-player="hero"',
+            'data-analytics-open-player="header"',
+            'data-analytics-open-player="modes"',
+            'data-analytics-open-player="pricing"',
+            'role="tablist"',
+            'data-mode="focus"',
+            'data-mode="gym"',
+            'data-mode="run"',
+            ">Фокус</button>",
+            ">Зал</button>",
+            ">Бег</button>",
+            "/static/assets/screen-focus-desktop.png",
+            "/static/assets/screen-gym-desktop.png",
+            "/static/assets/screen-run-desktop.png",
+            "/static/assets/screen-focus-mobile.png",
+            'href="/privacy"',
+            'data-analytics-feedback="landing"',
+            "https://t.me/TapaemHamsterCombat",
+        ):
+            assert marker in html, f"Missing landing marker: {marker}"
+
+        faq_items = re.findall(r'<details class="faq-item">', html)
+        assert len(faq_items) == 6, f"Expected 6 FAQ items, got {len(faq_items)}"
+
+        # No UTM duplication on internal /app links
+        app_links = re.findall(r'href="(/app[^"]*)"', html)
+        assert app_links
+        for href in app_links:
+            assert "utm_" not in href, f"Unexpected UTM param on internal link: {href}"
+
+        privacy = client.get("/privacy")
+        assert privacy.status_code == 200
+        phtml = privacy.text
+        for marker in (
+            "Яндекс Метрика",
+            "ym-disable-keys",
+            "sessionStorage",
+            "@TapaemHamsterCombat",
+            "без регистрации",
+            "базы данных",
+            'data-analytics-feedback="privacy"',
+            'href="/static/landing.css"',
+            'src="/static/landing.js"',
+        ):
+            assert marker in phtml, f"Missing privacy marker: {marker}"
 
 
 def test_frontend_has_no_secrets_trackers_or_yandex_refs() -> None:

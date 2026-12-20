@@ -3,37 +3,453 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#fdfcfc" />
-  <meta name="description" content="Музыка и таймер для учёбы, зала и бега в одном окне — бесплатно, без регистрации." />
+  <meta name="theme-color" id="meta-theme-color" content="#fdfcfc" />
+  <title>Second Wave — музыка и таймер для учёбы, зала и бега в одном окне</title>
+  <meta name="description" content="Бесплатный веб-плеер без регистрации: выберите занятие, включите музыкальный поток и запустите встроенный таймер в одной вкладке — без влияния на основной стриминг." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="ru_RU" />
+  <meta property="og:site_name" content="Second Wave" />
+  <meta property="og:title" content="Second Wave — музыка и таймер для учёбы, зала и бега в одном окне" />
+  <meta property="og:description" content="Выберите занятие, включите поток и запустите встроенный таймер в одной вкладке — бесплатно, без регистрации и влияния на ваш основной стриминг." />
   <meta property="og:url" content="{{PUBLIC_BASE_URL}}/" />
   <meta property="og:image" content="{{PUBLIC_BASE_URL}}/static/assets/og-cover.png" />
-  <title>Second Wave — музыка и таймер для учёбы, зала и бега</title>
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Second Wave — музыка и таймер для учёбы, зала и бега в одном окне" />
+  <meta name="twitter:description" content="Выберите занятие, включите поток и запустите встроенный таймер в одной вкладке — бесплатно и без регистрации." />
+  <meta name="twitter:image" content="{{PUBLIC_BASE_URL}}/static/assets/og-cover.png" />
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/landing.css" />
   <!-- YM_HEAD -->
   <script src="/static/analytics.js" defer></script>
+  <script src="/static/landing.js" defer></script>
 </head>
 <body>
   <!-- YM_NOSCRIPT -->
-  <div class="app-shell">
-    <main class="workbench">
-      <div class="section-head">
-        <h1 class="page-heading">Second Wave</h1>
-        <p class="page-subtitle">Музыка и таймер для учёбы, зала и бега в одном окне — бесплатно, без регистрации.</p>
-      </div>
-      <p>
-        <a class="btn-primary-pill sw-press" href="/app" data-analytics-open-player="hero">Запустить сессию</a>
-      </p>
-    </main>
-    <footer class="site-footer">
-      <div class="footer-inner footer-row">
-        <span>Second Wave — некоммерческий учебный проект.</span>
-        <nav class="footer-links" aria-label="Ссылки">
-          <a href="/privacy">Данные и cookie</a>
-          <a href="https://t.me/TapaemHamsterCombat" target="_blank" rel="noopener noreferrer" data-analytics-feedback="landing">Отзыв</a>
+  <div class="page-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="/" class="brand">
+          <svg
+            class="brand-mark"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 10.2C4.7 6.8 7.3 6.8 9.5 10.2C11.7 13.6 14.3 13.6 16.5 10.2C18.7 6.8 21.3 6.8 23.5 10.2"
+              stroke="#0447ff"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+            <path
+              d="M2.5 16.2C4.7 12.8 7.3 12.8 9.5 16.2C11.7 19.6 14.3 19.6 16.5 16.2C18.7 12.8 21.3 12.8 23.5 16.2"
+              stroke="#ff4704"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span class="brand-name">Second Wave</span>
+        </a>
+
+        <nav class="header-nav" aria-label="Разделы страницы">
+          <a href="#how-it-works">Как работает</a>
+          <a href="#modes">Режимы</a>
+          <a href="#faq">Вопросы</a>
         </nav>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="theme-toggle sw-press"
+            id="btn-theme-toggle"
+            aria-label="Включить тёмную тему"
+          >
+            <svg class="icon icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg class="icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+          <a href="/app" class="btn-outline-pill header-cta sw-press" data-analytics-open-player="header">
+            <span class="header-cta-full">Открыть плеер</span>
+            <span class="header-cta-short">Плеер</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Block 1: Hero -->
+      <section class="hero">
+        <div class="container">
+          <div class="hero-top">
+            <div class="hero-main">
+              <h1 class="hero-title">Музыка и таймер для учёбы, зала и бега — в одном окне</h1>
+              <div class="hero-cta-row">
+                <a href="/app" class="btn-primary-pill sw-press" data-analytics-open-player="hero">Запустить сессию</a>
+                <span class="hero-note">Бесплатно, без регистрации.</span>
+              </div>
+            </div>
+            <div class="hero-side">
+              <p class="hero-subtitle">Выберите занятие, включите поток и запустите встроенный таймер в одной вкладке — без переключений и влияния на ваш основной стриминг.</p>
+            </div>
+          </div>
+
+          <div class="studio-frame">
+            <div class="hero-preview-grid">
+              <figure class="shot-window">
+                <img
+                  src="/static/assets/screen-focus-desktop.png"
+                  width="1280"
+                  height="800"
+                  alt="Интерфейс плеера Second Wave в режиме «Фокус» на компьютере: поток Jamendo с указанием автора и лицензии, встроенный таймер циклов и коричневый шум"
+                />
+              </figure>
+              <figure class="shot-phone">
+                <img
+                  src="/static/assets/screen-focus-mobile.png"
+                  width="390"
+                  height="844"
+                  alt="Тот же режим «Фокус» в мобильном браузере"
+                />
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Block 2: Problem in user words -->
+      <section class="landing-section">
+        <div class="container">
+          <h2 class="section-heading">Почему обычная связка мешает</h2>
+          <div class="quotes-grid">
+            <figure class="quote-cell">
+              <blockquote class="quote-text">«Когда срабатывает сигнал таймера, громкость Spotify падает и часто так и остаётся приглушённой, даже если выкрутить её на максимум.»</blockquote>
+              <figcaption class="quote-source">Зал, перевод отзыва на Reddit</figcaption>
+            </figure>
+            <figure class="quote-cell">
+              <blockquote class="quote-text">«Я уже плачу за подписку. Открываю приложение, чтобы сфокусироваться, а первое, что оно делает, — прерывает меня рекламным предложением.»</blockquote>
+              <figcaption class="quote-source">Фокус, перевод отзыва в App Store</figcaption>
+            </figure>
+            <figure class="quote-cell">
+              <blockquote class="quote-text">«Несколько плейлистов с подписью 160–180 ударов в минуту (BPM) на деле полны треков по 130 BPM.»</blockquote>
+              <figcaption class="quote-source">Бег, перевод отзыва на Reddit</figcaption>
+            </figure>
+            <figure class="quote-cell">
+              <blockquote class="quote-text">«В моей волне только такое направление и предлагалось.»</blockquote>
+              <figcaption class="quote-source">Основной стриминг, отзыв в Яндекс Музыке</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- Block 3: How it works -->
+      <section class="landing-section" id="how-it-works">
+        <div class="container">
+          <h2 class="section-heading">Как это работает</h2>
+          <div class="steps-grid">
+            <div class="step-item">
+              <h3 class="step-title">Выберите занятие</h3>
+              <p class="step-desc">«Фокус», «Зал» или «Бег» без регистрации и подключения своего аккаунта.</p>
+            </div>
+            <div class="step-item">
+              <h3 class="step-title">Включите поток</h3>
+              <p class="step-desc">Открытые каталоги подбирают музыку под характер занятия без рекламы и подписки.</p>
+            </div>
+            <div class="step-item">
+              <h3 class="step-title">Запустите таймер в той же вкладке</h3>
+              <p class="step-desc">Сигналы звучат поверх музыки в одном аудиоканале и не ставят трек на паузу.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Block 4: Interactive 3-mode showcase -->
+      <section class="landing-section" id="modes">
+        <div class="container">
+          <div class="modes-head">
+            <h2 class="section-heading">Три режима в одном окне</h2>
+            <div class="mode-tabs" id="mode-tablist" role="tablist" aria-label="Режимы плеера">
+              <button
+                type="button"
+                class="mode-tab active sw-press"
+                id="tab-focus"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-focus"
+                data-mode="focus"
+                tabindex="0"
+              >Фокус</button>
+              <button
+                type="button"
+                class="mode-tab sw-press"
+                id="tab-gym"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-gym"
+                data-mode="gym"
+                tabindex="-1"
+              >Зал</button>
+              <button
+                type="button"
+                class="mode-tab sw-press"
+                id="tab-run"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-run"
+                data-mode="run"
+                tabindex="-1"
+              >Бег</button>
+            </div>
+          </div>
+
+          <div class="studio-frame">
+            <div
+              id="panel-focus"
+              class="mode-panel-grid"
+              role="tabpanel"
+              aria-labelledby="tab-focus"
+              data-mode-panel="focus"
+            >
+              <figure class="shot-window">
+                <img
+                  src="/static/assets/screen-focus-desktop.png"
+                  width="1280"
+                  height="800"
+                  alt="Режим «Фокус» в Second Wave: инструментальная музыка Jamendo, таймер циклов 25/5 и 50/10, коричневый шум"
+                />
+              </figure>
+              <div class="mode-info">
+                <h3 class="mode-title">Фокус</h3>
+                <p class="mode-desc">Инструментальная музыка без вокала из каталога Jamendo, чтобы ничего не отвлекало от учёбы, текста или кода.</p>
+                <ul class="mode-points">
+                  <li>Циклы работы и перерыва: 25/5, 50/10 или два своих интервала</li>
+                  <li>Опциональный коричневый шум с отдельной громкостью</li>
+                  <li>Указание автора, лицензии и прямая ссылка на каждый трек</li>
+                </ul>
+                <a href="/app?activity=focus" class="btn-primary-pill btn-sm mode-cta sw-press" data-analytics-open-player="modes">Открыть «Фокус»</a>
+              </div>
+            </div>
+
+            <div
+              id="panel-gym"
+              class="mode-panel-grid hidden"
+              role="tabpanel"
+              aria-labelledby="tab-gym"
+              data-mode-panel="gym"
+            >
+              <figure class="shot-window">
+                <img
+                  src="/static/assets/screen-gym-desktop.png"
+                  width="1280"
+                  height="800"
+                  alt="Режим «Зал» в Second Wave: энергичный поток Audius и быстрый таймер отдыха 60, 90 или 120 секунд"
+                />
+              </figure>
+              <div class="mode-info">
+                <h3 class="mode-title">Зал</h3>
+                <p class="mode-desc">Энергичный поток из каталога Audius и быстрый отсчёт отдыха между подходами без сторонних таймеров.</p>
+                <ul class="mode-points">
+                  <li>Запуск отдыха в одно нажатие: 60, 90 или 120 секунд</li>
+                  <li>Отчётливый сигнал звучит поверх музыки без падения громкости</li>
+                  <li>Музыка для тренировок не смешивается с личными рекомендациями</li>
+                </ul>
+                <a href="/app?activity=gym" class="btn-primary-pill btn-sm mode-cta sw-press" data-analytics-open-player="modes">Открыть «Зал»</a>
+              </div>
+            </div>
+
+            <div
+              id="panel-run"
+              class="mode-panel-grid hidden"
+              role="tabpanel"
+              aria-labelledby="tab-run"
+              data-mode-panel="run"
+            >
+              <figure class="shot-window">
+                <img
+                  src="/static/assets/screen-run-desktop.png"
+                  width="1280"
+                  height="800"
+                  alt="Режим «Бег» в Second Wave: выбор темпа по ударам в минуту и интервалы бег/шаг с общим временем пробежки"
+                />
+              </figure>
+              <div class="mode-info">
+                <h3 class="mode-title">Бег</h3>
+                <p class="mode-desc">Выбор ориентира темпа из каталога Audius и чередование отрезков бега и шага в одном окне.</p>
+                <ul class="mode-points">
+                  <li>Три диапазона темпа: 145–160, 160–175 и 175–190+ ударов в минуту (BPM)</li>
+                  <li>Интервалы «бег / шаг»: 1/1, 3/1, 5/1 мин или два своих числа</li>
+                  <li>Общий таймер пробежки и сигнал смены фазы поверх трека</li>
+                </ul>
+                <a href="/app?activity=run" class="btn-primary-pill btn-sm mode-cta sw-press" data-analytics-open-player="modes">Открыть «Бег»</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Block 5: Honest compromise (Who it is for / not for) -->
+      <section class="landing-section">
+        <div class="container">
+          <h2 class="section-heading">Кому подойдёт, а кому лучше привычный стриминг</h2>
+          <div class="fit-grid">
+            <div class="fit-col">
+              <h3 class="fit-heading">Когда Second Wave удобнее</h3>
+              <ul class="fit-list">
+                <li>Нужно быстро включить подходящий фон и таймер в одной вкладке — без регистрации и входа в аккаунт.</li>
+                <li>Мешает, что приложение таймера ставит музыку на паузу или оставляет её приглушённой после сигнала.</li>
+                <li>Не хочется, чтобы музыка для учёбы, зала или пробежек потом портила повседневные рекомендации.</li>
+              </ul>
+            </div>
+            <div class="fit-col">
+              <h3 class="fit-heading">Когда лучше привычная связка</h3>
+              <ul class="fit-list">
+                <li>Нужны любимые артисты, знакомые альбомы и готовые личные плейлисты — в открытых каталогах их нет.</li>
+                <li>На занятие уже выбран конкретный ролик или канал на YouTube.</li>
+                <li>Нужны сложные тренировочные планы с кругами, разминкой, заминкой или расширенные звуковые сцены.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Block 6: Price & conditions -->
+      <section class="landing-section">
+        <div class="container">
+          <div class="pricing-row">
+            <div>
+              <p class="price-figure font-mono-num">0 ₽</p>
+              <p class="price-caption">Без подписки и рекламы</p>
+            </div>
+            <div class="pricing-body">
+              <h2 class="section-heading">Бесплатно, без подписки и рекламы</h2>
+              <p class="pricing-text">Музыка приходит из открытых каталогов Jamendo (режим «Фокус») и Audius («Зал» и «Бег»). В плеере всегда видны исполнитель, название и кликабельная ссылка на страницу трека. Регистрации, личных профилей и базы данных в сервисе нет.</p>
+              <a href="/app" class="btn-primary-pill sw-press" data-analytics-open-player="pricing">Запустить сессию</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Block 7: FAQ -->
+      <section class="landing-section" id="faq">
+        <div class="container">
+          <h2 class="section-heading">Частые вопросы</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>
+                <span>Что есть в трёх режимах?</span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-body">
+                <p>«Фокус» — инструментальная музыка без вокала, циклы работы и перерыва, опциональный коричневый шум. «Зал» — энергичная музыка и таймер отдыха 60, 90 или 120 секунд в одно нажатие. «Бег» — выбор диапазона музыкального темпа (145–160, 160–175, 175–190+ ударов в минуту (BPM)) и интервалы «бег / шаг». Диапазон темпа — ориентир по каталогу, не обещание, что каждый трек точно попадёт в ритм.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span>Можно подключить свой аккаунт, плейлист или любимых исполнителей?</span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-body">
+                <p>Пока нет. Плеер использует отдельные открытые каталоги. Прослушивания в Second Wave никак не попадают в историю вашего обычного музыкального сервиса: мы не подключаем ваш аккаунт.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span>Что будет с сигналом на заблокированном телефоне?</span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-body">
+                <p>Поведение зависит от браузера, устройства и того, играет ли звук. Пока играет музыка или фоновый шум, сигнал идёт в том же аудиоканале; на паузе браузер может усыплять вкладку, поэтому мы используем удержание экрана активным (Wake Lock). Не рассчитывайте на фоновый сигнал, не проверив его на своём телефоне: запустите короткий таймер, заблокируйте экран и дождитесь сигнала. Обычная кнопка теста проверяет слышимость, а не этот сценарий целиком.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span>Откуда музыка и сколько стоит?</span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-body">
+                <p>В текущей версии используем открытые каталоги Jamendo и Audius. Бесплатно для слушателя, без подписки, рекламы и скачивания. Исполнитель, название и ссылка на трек всегда видны в плеере.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span>Это ИИ и личная подборка?</span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-body">
+                <p>Нет. Подбор работает по предсказуемым фильтрам каталога и настройкам режима, а не по личному вкусу или истории слушателя. Неподходящий трек можно сразу пропустить.</p>
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary>
+                <span>Что сохраняется?</span>
+                <span class="faq-icon" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-body">
+                <p>Сам плеер не создаёт профиль пользователя или серверную историю прослушиваний. Очередь и настройки сессии живут только в открытой вкладке и сбрасываются при её закрытии. На витрине подключена базовая веб-аналитика (Яндекс Метрика) с отключённой записью полей ввода — подробности указаны в уведомлении о файлах cookie и <a href="/privacy">политике обработки данных</a>.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Block 8: Footer -->
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div class="footer-brand-col">
+          <a href="/" class="brand">
+            <svg
+              class="brand-mark"
+              width="22"
+              height="22"
+              viewBox="0 0 26 26"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 10.2C4.7 6.8 7.3 6.8 9.5 10.2C11.7 13.6 14.3 13.6 16.5 10.2C18.7 6.8 21.3 6.8 23.5 10.2"
+                stroke="#0447ff"
+                stroke-width="2.1"
+                stroke-linecap="round"
+              />
+              <path
+                d="M2.5 16.2C4.7 12.8 7.3 12.8 9.5 16.2C11.7 19.6 14.3 19.6 16.5 16.2C18.7 12.8 21.3 12.8 23.5 16.2"
+                stroke="#ff4704"
+                stroke-width="2.1"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span class="brand-name">Second Wave</span>
+          </a>
+          <p class="footer-note">Учебный некоммерческий проект. Без регистрации и базы данных.</p>
+        </div>
+
+        <div class="footer-links-col">
+          <a
+            href="https://t.me/TapaemHamsterCombat"
+            class="footer-feedback"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-analytics-feedback="landing"
+          >Что чуть не заставило вас бросить? Написать в Telegram</a>
+          <nav class="footer-links" aria-label="Ссылки">
+            <a href="/privacy">Политика обработки данных и cookie</a>
+            <a href="https://www.jamendo.com/" target="_blank" rel="noopener noreferrer">Jamendo</a>
+            <a href="https://audius.co/" target="_blank" rel="noopener noreferrer">Audius</a>
+          </nav>
+        </div>
       </div>
     </footer>
   </div>

@@ -25,7 +25,7 @@
    pip install -r requirements.txt
    uvicorn app.main:app --reload --port 8000
    ```
-3. Откройте в браузере `http://127.0.0.1:8000`. Проверка готовности API: `GET http://127.0.0.1:8000/api/health` → `{"status":"ok"}`.
+3. Откройте в браузере `http://127.0.0.1:8000` (лендинг), `http://127.0.0.1:8000/app` (плеер) или `http://127.0.0.1:8000/privacy` (данные и cookie). Проверка готовности API: `GET http://127.0.0.1:8000/api/health` → `{"status":"ok"}`.
 
 ## Запуск тестов (одна команда)
 
@@ -40,12 +40,13 @@ uv run --with-requirements requirements.txt pytest -v tests/
 Что покрывают тесты:
 - `tests/test_models.py` — строгая валидация discriminated union моделей 3 режимов и запросов (`422 validation_error`).
 - `tests/test_providers.py` — адаптеры Jamendo и Audius (фильтры, BPM-пресеты, длительность `90–600 с`, CC-BY атрибуция `FR-006`), дедупликация `exclude_ids`, строгие коды ошибок `FR-007`, защита прокси `GET /api/audio` (SSRF, 2-хоповый редирект Audius → R2, `Cache-Control: no-store`, `Content-Type`) и редакция секретов в логах (`_RedactSecretsFilter`).
-- `tests/test_p1.py` — `/api/health`, раздача статики, отсутствие секретов/сторонних трекеров во фронтенде, наличие элементов `FR-001`–`FR-007`, сквозной поток дедупликации до `409 queue_exhausted` и JS-юнит-тесты таймеров (`app/static/timers.js`).
+- `tests/test_p1.py` — `/api/health`, маршруты `/`, `/app`, `/privacy`, теги Open Graph, раздача статики, отсутствие секретов/сторонних трекеров во фронтенде и шаблонах, наличие элементов `FR-001`–`FR-007`, валидация `YM_ID`/`PUBLIC_BASE_URL`, сквозной поток дедупликации до `409 queue_exhausted` и JS-юнит-тесты таймеров (`timers.js`) и трекера активации (`analytics.js`).
 - `tests/test_rate_limit.py` — защита `POST /api/tracks` и `GET /api/audio` от всплесков трафика (`429 rate_limited`, `Retry-After`, отсутствие IP в логах).
 
 ## Документация проекта
 
 - [SECURITY.md](SECURITY.md) — самопроверка безопасности по факту (ключи, вредный ввод, авторизация) и [docs/security-checklist.md](docs/security-checklist.md) — расширенный чек-лист из 11 разделов.
+- [docs/analytics.md](docs/analytics.md) — воронка, 6 семантических целей Яндекс Метрики, инвариант `active_session_3m`, UTM, 152-ФЗ и чек-лист безопасности витрины.
 - [docs/deploy.md](docs/deploy.md) — эксплуатация и выкладка на Amvera (`https://second-wave-dksl.mia0.amvera.tech/`), скрипт [scripts/deploy.sh](scripts/deploy.sh).
 - [docs/spec.md](docs/spec.md) — спецификация MVP (`P1`, требования `FR-001`–`FR-007`, критерии успеха).
 - [docs/architecture.md](docs/architecture.md) и [docs/adr/](docs/adr/) — архитектура и принятые ADR (`ADR-0001`, `ADR-0006`, `ADR-0007`).
