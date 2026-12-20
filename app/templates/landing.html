@@ -227,27 +227,61 @@
               aria-labelledby="tab-focus"
               data-mode-panel="focus"
             >
-              <figure class="shot-window">
-                <picture>
-                  <source
-                    media="(max-width: 639px)"
-                    srcset="/static/assets/screen-focus-mobile.png"
-                    data-light="/static/assets/screen-focus-mobile.png"
-                    data-dark="/static/assets/screen-focus-mobile-dark.png"
-                    width="390"
-                    height="844"
-                  />
-                  <img
-                    src="/static/assets/screen-focus-desktop.png"
-                    data-light="/static/assets/screen-focus-desktop.png"
-                    data-dark="/static/assets/screen-focus-desktop-dark.png"
-                    width="1280"
-                    height="800"
-                    loading="lazy"
-                    alt="Режим «Фокус» в Second Wave: инструментальная музыка Jamendo, таймер циклов 25/5 и 50/10, коричневый шум"
-                  />
-                </picture>
-              </figure>
+              <div class="preview-card" data-preview-card="focus">
+                <div class="preview-top">
+                  <span class="preview-eyebrow">Интерактивное превью</span>
+                  <span class="preview-phase" id="preview-focus-phase" aria-live="polite">Работа</span>
+                </div>
+
+                <div class="preview-clock font-mono-num" id="preview-focus-clock" aria-live="off">25:00</div>
+
+                <div class="preview-section">
+                  <div class="preview-pills" role="group" aria-label="Интервалы фокуса">
+                    <button type="button" class="preview-pill active sw-press" data-focus-preset="25-5" data-work="25" data-break="5" aria-pressed="true">25 / 5</button>
+                    <button type="button" class="preview-pill sw-press" data-focus-preset="50-10" data-work="50" data-break="10" aria-pressed="false">50 / 10</button>
+                    <button type="button" class="preview-pill sw-press" data-focus-preset="custom" aria-pressed="false">Свой</button>
+                  </div>
+                  <div class="preview-custom-row hidden" id="preview-focus-custom">
+                    <label class="preview-field" for="preview-focus-work-input">
+                      <span>Работа, мин</span>
+                      <input type="number" id="preview-focus-work-input" class="preview-input font-mono-num ym-disable-keys" min="1" max="120" value="25" inputmode="numeric" />
+                    </label>
+                    <label class="preview-field" for="preview-focus-break-input">
+                      <span>Перерыв, мин</span>
+                      <input type="number" id="preview-focus-break-input" class="preview-input font-mono-num ym-disable-keys" min="1" max="60" value="5" inputmode="numeric" />
+                    </label>
+                    <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-focus-apply">Применить</button>
+                  </div>
+                </div>
+
+                <div class="preview-actions">
+                  <button type="button" class="btn-primary-pill btn-sm sw-press" id="preview-focus-toggle">Старт</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-focus-reset">Сброс</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-focus-cue">Тест сигнала</button>
+                </div>
+
+                <div class="preview-noise">
+                  <button type="button" class="preview-noise-toggle sw-press" id="preview-noise-toggle" aria-pressed="false">
+                    <span class="preview-noise-dot" aria-hidden="true"></span>
+                    <span>Коричневый шум</span>
+                    <span class="preview-noise-state" id="preview-noise-state">Выкл</span>
+                  </button>
+                  <div class="preview-slider-row">
+                    <input
+                      type="range"
+                      id="preview-noise-volume"
+                      class="preview-range ym-disable-keys"
+                      min="0"
+                      max="100"
+                      value="40"
+                      aria-label="Громкость коричневого шума"
+                    />
+                    <span class="preview-slider-val font-mono-num" id="preview-noise-val">40%</span>
+                  </div>
+                </div>
+
+                <p class="preview-status hidden" id="preview-focus-status" role="status"></p>
+              </div>
               <div class="mode-info">
                 <h3 class="mode-title">Фокус</h3>
                 <p class="mode-desc">Инструментальная музыка без вокала из каталога Jamendo, чтобы ничего не отвлекало от учёбы, текста или кода.</p>
@@ -267,27 +301,31 @@
               aria-labelledby="tab-gym"
               data-mode-panel="gym"
             >
-              <figure class="shot-window">
-                <picture>
-                  <source
-                    media="(max-width: 639px)"
-                    srcset="/static/assets/screen-gym-mobile.png"
-                    data-light="/static/assets/screen-gym-mobile.png"
-                    data-dark="/static/assets/screen-gym-mobile-dark.png"
-                    width="390"
-                    height="844"
-                  />
-                  <img
-                    src="/static/assets/screen-gym-desktop.png"
-                    data-light="/static/assets/screen-gym-desktop.png"
-                    data-dark="/static/assets/screen-gym-desktop-dark.png"
-                    width="1280"
-                    height="800"
-                    loading="lazy"
-                    alt="Режим «Зал» в Second Wave: энергичный поток Audius и быстрый таймер отдыха 60, 90 или 120 секунд"
-                  />
-                </picture>
-              </figure>
+              <div class="preview-card" data-preview-card="gym">
+                <div class="preview-top">
+                  <span class="preview-eyebrow">Интерактивное превью</span>
+                  <span class="preview-phase" id="preview-gym-phase" aria-live="polite">Отдых</span>
+                </div>
+
+                <div class="preview-clock font-mono-num" id="preview-gym-clock" aria-live="off">01:30</div>
+
+                <div class="preview-section">
+                  <span class="preview-label">Запуск в одно нажатие</span>
+                  <div class="preview-rest-grid" role="group" aria-label="Таймер отдыха">
+                    <button type="button" class="preview-rest-btn font-mono-num sw-press" data-gym-sec="60" aria-pressed="false">60 с</button>
+                    <button type="button" class="preview-rest-btn font-mono-num active sw-press" data-gym-sec="90" aria-pressed="true">90 с</button>
+                    <button type="button" class="preview-rest-btn font-mono-num sw-press" data-gym-sec="120" aria-pressed="false">120 с</button>
+                  </div>
+                </div>
+
+                <div class="preview-actions">
+                  <button type="button" class="btn-primary-pill btn-sm sw-press" id="preview-gym-toggle">Старт</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-gym-reset">Сброс</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-gym-cue">Тест сигнала</button>
+                </div>
+
+                <p class="preview-status hidden" id="preview-gym-status" role="status"></p>
+              </div>
               <div class="mode-info">
                 <h3 class="mode-title">Зал</h3>
                 <p class="mode-desc">Энергичный поток из каталога Audius и быстрый отсчёт отдыха между подходами без сторонних таймеров.</p>
@@ -307,27 +345,41 @@
               aria-labelledby="tab-run"
               data-mode-panel="run"
             >
-              <figure class="shot-window">
-                <picture>
-                  <source
-                    media="(max-width: 639px)"
-                    srcset="/static/assets/screen-run-mobile.png"
-                    data-light="/static/assets/screen-run-mobile.png"
-                    data-dark="/static/assets/screen-run-mobile-dark.png"
-                    width="390"
-                    height="844"
-                  />
-                  <img
-                    src="/static/assets/screen-run-desktop.png"
-                    data-light="/static/assets/screen-run-desktop.png"
-                    data-dark="/static/assets/screen-run-desktop-dark.png"
-                    width="1280"
-                    height="800"
-                    loading="lazy"
-                    alt="Режим «Бег» в Second Wave: выбор темпа по ударам в минуту и интервалы бег/шаг с общим временем пробежки"
-                  />
-                </picture>
-              </figure>
+              <div class="preview-card" data-preview-card="run">
+                <div class="preview-top">
+                  <span class="preview-eyebrow">Интерактивное превью</span>
+                  <span class="preview-phase" id="preview-run-phase" aria-live="polite">Бег</span>
+                </div>
+
+                <div class="preview-clock font-mono-num" id="preview-run-clock" aria-live="off">03:00</div>
+
+                <div class="preview-section">
+                  <span class="preview-label">Ориентир темпа</span>
+                  <div class="preview-pills" role="group" aria-label="Диапазон темпа BPM">
+                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-bpm="easy" data-bpm-label="145–160 BPM" aria-pressed="false">145–160</button>
+                    <button type="button" class="preview-pill font-mono-num active sw-press" data-run-bpm="medium" data-bpm-label="160–175 BPM" aria-pressed="true">160–175</button>
+                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-bpm="fast" data-bpm-label="175–190+ BPM" aria-pressed="false">175–190+ BPM</button>
+                  </div>
+                  <p class="preview-note" id="preview-run-bpm-note">Ориентир темпа из каталога Audius: 160–175 BPM.</p>
+                </div>
+
+                <div class="preview-section">
+                  <span class="preview-label">Интервалы «бег / шаг», мин</span>
+                  <div class="preview-pills" role="group" aria-label="Интервалы бег и шаг">
+                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-interval="1-1" data-run="1" data-walk="1" aria-pressed="false">1 / 1</button>
+                    <button type="button" class="preview-pill font-mono-num active sw-press" data-run-interval="3-1" data-run="3" data-walk="1" aria-pressed="true">3 / 1</button>
+                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-interval="5-1" data-run="5" data-walk="1" aria-pressed="false">5 / 1</button>
+                  </div>
+                </div>
+
+                <div class="preview-actions">
+                  <button type="button" class="btn-primary-pill btn-sm sw-press" id="preview-run-toggle">Старт</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-run-reset">Сброс</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="preview-run-cue">Тест сигнала</button>
+                </div>
+
+                <p class="preview-status hidden" id="preview-run-status" role="status"></p>
+              </div>
               <div class="mode-info">
                 <h3 class="mode-title">Бег</h3>
                 <p class="mode-desc">Выбор ориентира темпа из каталога Audius и чередование отрезков бега и шага в одном окне.</p>
@@ -346,7 +398,7 @@
       <!-- Block 5: Honest compromise (Who it is for / not for) -->
       <section class="landing-section">
         <div class="container">
-          <h2 class="section-heading">Кому подойдёт, а кому лучше привычный стриминг</h2>
+          <h2 class="section-heading section-heading-wide">Кому подойдёт, а&nbsp;кому&nbsp;лучше привычный стриминг</h2>
           <div class="fit-grid">
             <div class="fit-col">
               <h3 class="fit-heading">Когда Second Wave удобнее</h3>
