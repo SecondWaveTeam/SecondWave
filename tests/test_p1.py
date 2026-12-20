@@ -208,6 +208,21 @@ def test_landing_and_privacy_invariants() -> None:
         ):
             assert marker in phtml, f"Missing privacy marker: {marker}"
 
+        app_page = client.get("/app")
+        assert app_page.status_code == 200
+        ahtml = app_page.text
+        for marker in (
+            'property="og:title"',
+            'property="og:description"',
+            'property="og:url"',
+            'property="og:image"',
+            "/app",
+            "/static/assets/og-cover.png",
+            'name="twitter:card" content="summary_large_image"',
+        ):
+            assert marker in ahtml, f"Missing /app OG marker: {marker}"
+        assert "{{PUBLIC_BASE_URL}}" not in ahtml
+
 
 def test_frontend_has_no_secrets_trackers_or_yandex_refs() -> None:
     forbidden = (
