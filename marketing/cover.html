@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1200, initial-scale=1.0" />
+  <title>Second Wave — Open Graph Cover</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 1200px;
+      height: 630px;
+      overflow: hidden;
+      background: #fdfcfc;
+      color: #121110;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .canvas {
+      position: relative;
+      width: 1200px;
+      height: 630px;
+      padding: 50px 44px 48px 56px;
+      display: grid;
+      grid-template-columns: 472px 1fr;
+      align-items: stretch;
+      column-gap: 36px;
+      background: #fdfcfc;
+    }
+
+    .copy-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .brand-name {
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.025em;
+      color: #121110;
+    }
+
+    .headline-block {
+      margin-top: -12px;
+    }
+
+    h1 {
+      font-size: 42px;
+      line-height: 1.11;
+      font-weight: 700;
+      letter-spacing: -0.032em;
+      color: #121110;
+      max-width: 470px;
+    }
+
+    .subtitle {
+      margin-top: 22px;
+      font-size: 19px;
+      line-height: 1.48;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      color: #44403b;
+      max-width: 432px;
+    }
+
+    .domain {
+      font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+      color: #68625b;
+    }
+
+    .preview-col {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .preview-mat {
+      width: 100%;
+      padding: 12px;
+      border-radius: 20px;
+      background: #f5f3f1;
+      border: 1px solid #ebe8e4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .preview-frame {
+      width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #d9d4cd;
+      background: #fdfcfc;
+      box-shadow:
+        0 20px 48px -22px rgba(18, 17, 16, 0.2),
+        0 4px 14px -6px rgba(18, 17, 16, 0.08);
+      line-height: 0;
+    }
+
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+  </style>
+</head>
+<body>
+  <main class="canvas">
+    <section class="copy-col">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+          <path
+            d="M2.5 10.2C4.7 6.8 7.3 6.8 9.5 10.2C11.7 13.6 14.3 13.6 16.5 10.2C18.7 6.8 21.3 6.8 23.5 10.2"
+            stroke="#0447ff"
+            stroke-width="2.1"
+            stroke-linecap="round"
+          />
+          <path
+            d="M2.5 16.2C4.7 12.8 7.3 12.8 9.5 16.2C11.7 19.6 14.3 19.6 16.5 16.2C18.7 12.8 21.3 12.8 23.5 16.2"
+            stroke="#ff4704"
+            stroke-width="2.1"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="brand-name">Second Wave</span>
+      </div>
+
+      <div class="headline-block">
+        <h1>Музыка и&nbsp;таймер для&nbsp;учёбы, зала и&nbsp;бега&nbsp;— в&nbsp;одном окне</h1>
+        <p class="subtitle">Фокус, Зал и&nbsp;Бег в&nbsp;одной вкладке. Бесплатно, без&nbsp;регистрации.</p>
+      </div>
+
+      <div class="domain">second-wave-dksl.mia0.amvera.tech</div>
+    </section>
+
+    <section class="preview-col" aria-label="Скриншот плеера Second Wave">
+      <div class="preview-mat">
+        <div class="preview-frame">
+          <img src="screens/focus-desktop.png" alt="Интерфейс плеера Second Wave в режиме Фокус" />
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
