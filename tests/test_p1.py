@@ -123,7 +123,15 @@ def test_health_and_static_assets_served() -> None:
             "assets/screen-focus-desktop.png",
             "assets/screen-gym-desktop.png",
             "assets/screen-run-desktop.png",
+            "assets/screen-focus-desktop-dark.png",
+            "assets/screen-gym-desktop-dark.png",
+            "assets/screen-run-desktop-dark.png",
             "assets/screen-focus-mobile.png",
+            "assets/screen-gym-mobile.png",
+            "assets/screen-run-mobile.png",
+            "assets/screen-focus-mobile-dark.png",
+            "assets/screen-gym-mobile-dark.png",
+            "assets/screen-run-mobile-dark.png",
         ):
             resp = client.get(f"/static/{binary_asset}")
             assert resp.status_code == 200
@@ -160,7 +168,15 @@ def test_landing_and_privacy_invariants() -> None:
             "/static/assets/screen-focus-desktop.png",
             "/static/assets/screen-gym-desktop.png",
             "/static/assets/screen-run-desktop.png",
+            "/static/assets/screen-focus-desktop-dark.png",
+            "/static/assets/screen-gym-desktop-dark.png",
+            "/static/assets/screen-run-desktop-dark.png",
             "/static/assets/screen-focus-mobile.png",
+            "/static/assets/screen-gym-mobile.png",
+            "/static/assets/screen-run-mobile.png",
+            "/static/assets/screen-focus-mobile-dark.png",
+            "/static/assets/screen-gym-mobile-dark.png",
+            "/static/assets/screen-run-mobile-dark.png",
             'href="/privacy"',
             'data-analytics-feedback="landing"',
             "https://t.me/TapaemHamsterCombat",
@@ -275,8 +291,8 @@ def test_ym_id_env_validation_and_injection(monkeypatch: pytest.MonkeyPatch) -> 
             assert "mc.yandex.ru" not in resp.text
             assert "__SW_YM_ID__" not in resp.text
 
-    # Invalid values -> rejected, not injected
-    for bad_id in ("123<script>", "abc", "1234", "1234567890123"):
+    # Invalid values -> rejected, not injected (including non-ASCII digits)
+    for bad_id in ("123<script>", "abc", "1234", "1234567890123", "١٢٣٤٥"):
         monkeypatch.setenv("YM_ID", bad_id)
         with TestClient(create_app()) as client:
             for route in ("/", "/app", "/privacy"):
@@ -288,12 +304,22 @@ def test_ym_id_env_validation_and_injection(monkeypatch: pytest.MonkeyPatch) -> 
 
     # Invalid PUBLIC_BASE_URL -> falls back to default without injection
     monkeypatch.setenv("YM_ID", "98765432")
-    monkeypatch.setenv("PUBLIC_BASE_URL", 'https://evil.example/" onclick="x')
-    with TestClient(create_app()) as client:
-        landing = client.get("/")
-        assert landing.status_code == 200
-        assert "https://second-wave-dksl.mia0.amvera.tech/" in landing.text
-        assert "evil.example" not in landing.text
+    for bad_url in (
+        'https://evil.example/" onclick="x',
+        "https://user:pass@evil.example",
+        "https://@evil.example",
+        "https://evil.example?a=1",
+        "https://evil.example#top",
+        "https://evil.example/a&b",
+        "https://evil.example?",
+        "https://evil.example#",
+    ):
+        monkeypatch.setenv("PUBLIC_BASE_URL", bad_url)
+        with TestClient(create_app()) as client:
+            landing = client.get("/")
+            assert landing.status_code == 200
+            assert "https://second-wave-dksl.mia0.amvera.tech/" in landing.text
+            assert "evil.example" not in landing.text
 
     # Valid YM_ID & PUBLIC_BASE_URL -> injected cleanly on /, /app, /privacy
     monkeypatch.setenv("YM_ID", "98765432")
@@ -470,6 +496,8 @@ const {{
   ERROR_CODE_ALLOWLIST,
   ActiveSessionTracker,
   normalizeErrorCode,
+  sanitizeParams,
+  trackGoal,
 }} = require({json.dumps(analytics_path)});
 
 // 1. Allowlist has exact 10 known codes and rejects arbitrary values
@@ -480,11 +508,85 @@ assert.strictEqual(normalizeErrorCode('https://secret.example/?token=123'), 'aud
 assert.strictEqual(normalizeErrorCode('unexpected', 'catalog_unavailable'), 'catalog_unavailable');
 assert.strictEqual(normalizeErrorCode(null, 'not_in_list'), 'audio_stream_error');
 
+// 1b. sanitizeParams filters keys, truncates strings to 64 chars, and defaults playback_error
+const longVal = 'x'.repeat(80);
+assert.deepStrictEqual(
+  sanitizeParams('open_player', {{
+    source: '  ' + longVal + '  ',
+    activity: 'focus',
+    track_url: 'https://example.org/secret',
+    email: 'user@example.org',
+    page: 'landing',
+  }}),
+  {{
+    source: 'x'.repeat(64),
+    activity: 'focus',
+    page: 'landing',
+  }}
+);
+assert.deepStrictEqual(
+  sanitizeParams('playback_error', {{ activity: 'run' }}),
+  {{ activity: 'run', error_code: 'audio_stream_error' }}
+);
+assert.deepStrictEqual(
+  sanitizeParams('playback_error', undefined),
+  {{ error_code: 'audio_stream_error' }}
+);
+assert.deepStrictEqual(
+  sanitizeParams('playback_error', {{ error_code: 'bogus_code', activity: 'gym' }}),
+  {{ error_code: 'audio_stream_error', activity: 'gym' }}
+);
+assert.strictEqual(sanitizeParams('open_player', {{ secret: 'nope' }}), undefined);
+
+// 1c. trackGoal safe no-op when window / __SW_YM_ID__ / window.ym are missing or invalid
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+const ymCalls = [];
+global.window = {{ __SW_YM_ID__: '١٢٣٤٥', ym: (...args) => ymCalls.push(args) }};
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+global.window = {{ __SW_YM_ID__: '1234', ym: (...args) => ymCalls.push(args) }};
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+global.window = {{ __SW_YM_ID__: '12345678' }};
+assert.strictEqual(trackGoal('open_player', {{ source: 'hero' }}), false);
+global.window = {{
+  __SW_YM_ID__: '12345678',
+  ym: (...args) => ymCalls.push(args),
+}};
+assert.strictEqual(
+  trackGoal('playback_error', {{ activity: 'focus', track_url: 'https://evil.example' }}),
+  true
+);
+assert.strictEqual(ymCalls.length, 1);
+assert.deepStrictEqual(ymCalls[0], [
+  12345678,
+  'reachGoal',
+  'playback_error',
+  {{ activity: 'focus', error_code: 'audio_stream_error' }},
+]);
+delete global.window;
+
 // 2. ActiveSessionTracker: 180s threshold, fires once, dt clamped to 2.0s
 const tracker = new ActiveSessionTracker('focus');
 let t = 10000;
 assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
 assert.strictEqual(tracker.elapsedSec, 0);
+
+// Clock rollback (negative dt) does not subtract elapsed time
+tracker.elapsedSec = 5;
+t -= 60 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 5);
+tracker.elapsedSec = 0;
+t = 10000;
+tracker.reset('focus');
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+
+// Non-finite nowMs clears lastTickMs and never poisons elapsedSec
+for (const badNow of [NaN, Infinity, -Infinity]) {{
+  assert.strictEqual(tracker.tick({{ nowMs: badNow, isPlaying: true, isTimerRunning: true }}), false);
+  assert.strictEqual(Number.isFinite(tracker.elapsedSec), true);
+  assert.strictEqual(tracker.lastTickMs, null);
+}}
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
 
 // Background-tab jump of 5 minutes clamps to 2.0s
 t += 5 * 60 * 1000;
@@ -541,3 +643,171 @@ console.log('ALL_JS_ANALYTICS_TESTS_PASSED');
     )
     assert res.returncode == 0, f"Node analytics tests failed:\n{res.stderr}\n{res.stdout}"
     assert "ALL_JS_ANALYTICS_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS audio engine unit tests")
+def test_js_audio_engine_playback_state_and_error_suppression() -> None:
+    engine_path = (STATIC_DIR / "audio-engine.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const vm = require('vm');
+const fs = require('fs');
+
+function createFakeAudio() {{
+  const listeners = new Map();
+  let srcVal = '';
+  const el = {{
+    paused: true,
+    ended: false,
+    seeking: false,
+    readyState: 0,
+    volume: 1,
+    duration: 180,
+    currentTime: 0,
+    crossOrigin: '',
+    preload: '',
+    playImpl: async () => {{ el.paused = false; }},
+    addEventListener(type, fn) {{
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    }},
+    dispatch(type) {{
+      for (const fn of (listeners.get(type) || [])) fn();
+    }},
+    getAttribute(name) {{
+      return name === 'src' && srcVal ? srcVal : null;
+    }},
+    removeAttribute(name) {{
+      if (name === 'src') srcVal = '';
+    }},
+    load() {{}},
+    play() {{
+      return el.playImpl();
+    }},
+    pause() {{
+      el.paused = true;
+      el.dispatch('pause');
+    }},
+  }};
+  Object.defineProperty(el, 'src', {{
+    get: () => srcVal,
+    set: (v) => {{ srcVal = String(v); }},
+    enumerable: true,
+  }});
+  return el;
+}}
+
+global.window = {{}};
+vm.runInThisContext(fs.readFileSync({json.dumps(engine_path)}, 'utf8'));
+const AudioEngine = global.SecondWaveAudioEngine;
+
+(async () => {{
+  const errors = [];
+  const fakeAudio = createFakeAudio();
+  const engine = new AudioEngine({{
+    audioElement: fakeAudio,
+    onPlayError: (msg) => errors.push(msg),
+  }});
+
+  // Initial state: not playing
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  // Start valid track and transition through buffering/seeking/play/pause/ended/stopAll
+  await engine.playTrack({{ audio_url: 'https://example.org/t1.mp3', title: 'T1', artist: 'A1' }}, 'Фокус');
+  assert.strictEqual(engine.isActuallyPlaying(), false); // still buffering, readyState < 3
+
+  fakeAudio.readyState = 4;
+  fakeAudio.dispatch('canplay');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  fakeAudio.dispatch('waiting');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.dispatch('timeupdate');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  fakeAudio.dispatch('stalled');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.dispatch('canplay');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  fakeAudio.seeking = true;
+  fakeAudio.dispatch('seeking');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.seeking = false;
+  fakeAudio.readyState = 2;
+  fakeAudio.dispatch('seeked');
+  assert.strictEqual(engine.isActuallyPlaying(), false); // still < 3
+
+  fakeAudio.readyState = 3;
+  fakeAudio.dispatch('seeked');
+  assert.strictEqual(engine.isActuallyPlaying(), true);
+
+  // Mid-playback error after playTrack resolved MUST fire onPlayError exactly once
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 1);
+
+  // Pause & ended
+  fakeAudio.pause();
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  fakeAudio.paused = false;
+  fakeAudio.ended = true;
+  fakeAudio.dispatch('ended');
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+
+  // stopAll clears state and suppresses spurious error
+  engine.stopAll();
+  assert.strictEqual(engine.isActuallyPlaying(), false);
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 1);
+
+  // Error emitted DURING playTrack (before rejection) is suppressed (auto-skip path handles it)
+  fakeAudio.playImpl = async () => {{
+    fakeAudio.dispatch('error');
+    const e = new Error('load failed');
+    e.name = 'NotSupportedError';
+    throw e;
+  }};
+  await assert.rejects(() => engine.playTrack({{ audio_url: 'https://example.org/bad1.mp3', title: 'B1', artist: 'A' }}, 'Фокус'));
+  assert.strictEqual(errors.length, 1);
+
+  // Late error emitted RIGHT AFTER playTrack rejects is also suppressed
+  fakeAudio.playImpl = async () => {{
+    const e = new Error('load failed');
+    e.name = 'NotSupportedError';
+    throw e;
+  }};
+  await assert.rejects(() => engine.playTrack({{ audio_url: 'https://example.org/bad2.mp3', title: 'B2', artist: 'A' }}, 'Фокус'));
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 1);
+
+  // Subsequent NotAllowedError -> resume -> mid-playback error MUST fire onPlayError once
+  fakeAudio.playImpl = async () => {{
+    const e = new Error('autoplay blocked');
+    e.name = 'NotAllowedError';
+    throw e;
+  }};
+  await assert.rejects(() => engine.playTrack({{ audio_url: 'https://example.org/t2.mp3', title: 'T2', artist: 'A' }}, 'Фокус'));
+  fakeAudio.playImpl = async () => {{ fakeAudio.paused = false; fakeAudio.ended = false; fakeAudio.readyState = 4; }};
+  await engine.resume();
+  fakeAudio.dispatch('playing');
+  fakeAudio.dispatch('error');
+  assert.strictEqual(errors.length, 2);
+
+  console.log('ALL_JS_AUDIO_ENGINE_TESTS_PASSED');
+}})().catch((err) => {{
+  console.error(err);
+  process.exit(1);
+}});
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node audio engine tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_AUDIO_ENGINE_TESTS_PASSED" in res.stdout

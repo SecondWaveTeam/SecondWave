@@ -1119,6 +1119,10 @@ button:disabled {
 }
 
 .footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
   color: var(--sw-text-secondary);
   text-decoration: none;
   white-space: nowrap;
@@ -1157,12 +1161,28 @@ button:disabled {
 .cookie-banner-text {
   margin: 0;
   flex: 1 1 260px;
+  text-wrap: pretty;
+}
+
+.cookie-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  flex-shrink: 0;
 }
 
 .cookie-banner-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
   color: var(--sw-text);
   text-decoration: underline;
   text-underline-offset: 3px;
+  white-space: nowrap;
 }
 
 .cookie-banner-btn {
@@ -1543,12 +1563,20 @@ button:disabled {
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .sw-orb-shell[data-playing="true"] .sw-orb-core {
+    animation: none !important;
     animation-play-state: paused;
     transform: none;
   }
 
-  .icon-loader {
-    animation: none;
+  .icon-loader,
+  .sw-orb-clipped,
+  .sw-press,
+  .sw-press:active:not(:disabled),
+  .switch-track,
+  .switch-thumb,
+  .sw-range::-webkit-slider-thumb {
+    transition: none !important;
+    animation: none !important;
   }
 
   .sw-press:active:not(:disabled) {

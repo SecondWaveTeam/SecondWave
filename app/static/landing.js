@@ -11,10 +11,27 @@
 
   let currentTheme = root.getAttribute("data-theme") === "dark" ? "dark" : "light";
 
+  const syncThemedScreenshots = (theme) => {
+    const attr = theme === "dark" ? "data-dark" : "data-light";
+    for (const source of document.querySelectorAll("source[data-light][data-dark]")) {
+      const nextSrcset = source.getAttribute(attr);
+      if (nextSrcset && source.getAttribute("srcset") !== nextSrcset) {
+        source.setAttribute("srcset", nextSrcset);
+      }
+    }
+    for (const img of document.querySelectorAll("img[data-light][data-dark]")) {
+      const nextSrc = img.getAttribute(attr);
+      if (nextSrc && img.getAttribute("src") !== nextSrc) {
+        img.setAttribute("src", nextSrc);
+      }
+    }
+  };
+
   const applyTheme = (nextTheme) => {
     currentTheme = nextTheme;
     root.setAttribute("data-theme-switching", "");
     root.setAttribute("data-theme", nextTheme);
+    syncThemedScreenshots(nextTheme);
     if (metaThemeColor) {
       metaThemeColor.setAttribute("content", nextTheme === "dark" ? "#11100f" : "#fdfcfc");
     }
@@ -30,6 +47,8 @@
       });
     });
   };
+
+  syncThemedScreenshots(currentTheme);
 
   if (btnThemeToggle) {
     btnThemeToggle.addEventListener("click", () => {

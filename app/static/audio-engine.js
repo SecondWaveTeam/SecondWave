@@ -33,6 +33,9 @@
       this.noiseVolume = 0; // off by default (FR-004)
       this.currentTrack = null;
       this._buffering = false;
+      this._loadAttemptId = 0;
+      this._awaitingPlay = false;
+      this._suppressedErrorAttempt = null;
       this._wakeLock = null;
       this._wantWakeLock = false;
 
@@ -50,6 +53,7 @@
       });
       this.audio.addEventListener("playing", () => {
         this._buffering = false;
+        this._suppressedErrorAttempt = null;
         if (typeof this.onActualPlaying === "function") this.onActualPlaying();
       });
       this.audio.addEventListener("canplay", () => {
@@ -78,6 +82,17 @@
       });
       this.audio.addEventListener("error", () => {
         this._buffering = false;
+        if (
+          this._awaitingPlay ||
+          (this._suppressedErrorAttempt !== null &&
+            this._suppressedErrorAttempt === this._loadAttemptId)
+        ) {
+          this._suppressedErrorAttempt = null;
+          return;
+        }
+        if (!this.currentTrack && !this.audio.getAttribute("src")) {
+          return;
+        }
         if (typeof this.onPlayError === "function") {
           this.onPlayError("Не удалось загрузить аудиопоток трека.");
         }
@@ -222,21 +237,42 @@
      * (guarantees Web Audio CORS safety and hides browser IP from foreign CDNs).
      */
     async playTrack(track, activityLabel) {
+      this._loadAttemptId += 1;
+      const attemptId = this._loadAttemptId;
+      this._awaitingPlay = true;
+      this._suppressedErrorAttempt = null;
       this.currentTrack = track;
       this._buffering = true;
-      await this.ensureContext();
+      try {
+        await this.ensureContext();
+        if (this._loadAttemptId !== attemptId) {
+          return;
+        }
 
-      const proxiedUrl = `/api/audio?url=${encodeURIComponent(track.audio_url)}`;
-      this.audio.src = proxiedUrl;
-      this.audio.load();
+        const proxiedUrl = `/api/audio?url=${encodeURIComponent(track.audio_url)}`;
+        this.audio.src = proxiedUrl;
+        this.audio.load();
 
-      await this.audio.play();
-      this._updateMediaSession(track, activityLabel);
+        await this.audio.play();
+        if (this._loadAttemptId === attemptId) {
+          this._updateMediaSession(track, activityLabel);
+        }
+      } catch (err) {
+        if (this._loadAttemptId === attemptId && !(err && err.name === "NotAllowedError")) {
+          this._suppressedErrorAttempt = attemptId;
+        }
+        throw err;
+      } finally {
+        if (this._loadAttemptId === attemptId) {
+          this._awaitingPlay = false;
+        }
+      }
     }
 
     async resume() {
       await this.ensureContext();
       if (this.audio.src) {
+        this._suppressedErrorAttempt = null;
         await this.audio.play();
       }
     }
@@ -253,11 +289,14 @@
     }
 
     stopAll() {
+      this._loadAttemptId += 1;
+      this._awaitingPlay = false;
+      this._suppressedErrorAttempt = null;
       this._buffering = false;
+      this.currentTrack = null;
       this.audio.pause();
       this.audio.removeAttribute("src");
       this.audio.load();
-      this.currentTrack = null;
       this.stopBrownNoise();
       this.setWakeLockNeeded(false);
     }

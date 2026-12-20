@@ -409,17 +409,6 @@
     });
     renderTimers();
     updateWakeLockAndPauseNotice();
-
-    if (sessionTracker) {
-      const reached3m = sessionTracker.tick({
-        nowMs: Date.now(),
-        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
-        isTimerRunning: isAnyTimerRunning(),
-      });
-      if (reached3m) {
-        trackGoal("active_session_3m", { activity: state.activity });
-      }
-    }
   }
 
   function updateWakeLockAndPauseNotice() {
@@ -831,6 +820,18 @@
     }
   }
 
+  function tickSessionTracker() {
+    if (!sessionTracker) return;
+    const reached3m = sessionTracker.tick({
+      nowMs: Date.now(),
+      isPlaying: state.sessionActive && audio.isActuallyPlaying(),
+      isTimerRunning: isAnyTimerRunning(),
+    });
+    if (reached3m) {
+      trackGoal("active_session_3m", { activity: state.activity });
+    }
+  }
+
   // Timer rendering
   function renderTimers() {
     const f = focusTimer.tick();
@@ -856,17 +857,7 @@
     els.runTogglePauseIcon.classList.toggle("hidden", !r.running);
 
     updateWakeLockAndPauseNotice();
-
-    if (sessionTracker) {
-      const reached3m = sessionTracker.tick({
-        nowMs: Date.now(),
-        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
-        isTimerRunning: isAnyTimerRunning(),
-      });
-      if (reached3m) {
-        trackGoal("active_session_3m", { activity: state.activity });
-      }
-    }
+    tickSessionTracker();
   }
 
   // Event bindings
@@ -907,17 +898,6 @@
     syncNoiseUI(pct);
     await audio.setBrownNoiseVolume(pct / 100);
     updateWakeLockAndPauseNotice();
-
-    if (sessionTracker) {
-      const reached3m = sessionTracker.tick({
-        nowMs: Date.now(),
-        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
-        isTimerRunning: isAnyTimerRunning(),
-      });
-      if (reached3m) {
-        trackGoal("active_session_3m", { activity: state.activity });
-      }
-    }
   });
 
   els.btnNoiseSwitch.addEventListener("click", async () => {
@@ -926,17 +906,6 @@
     syncNoiseUI(nextPct);
     await audio.setBrownNoiseVolume(nextPct / 100);
     updateWakeLockAndPauseNotice();
-
-    if (sessionTracker) {
-      const reached3m = sessionTracker.tick({
-        nowMs: Date.now(),
-        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
-        isTimerRunning: isAnyTimerRunning(),
-      });
-      if (reached3m) {
-        trackGoal("active_session_3m", { activity: state.activity });
-      }
-    }
   });
 
   // Focus timer controls

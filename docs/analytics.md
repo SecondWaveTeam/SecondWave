@@ -26,7 +26,7 @@ pageview (/ или /app)
 |---|---|---|---|
 | `open_player` | Клик по ссылке перехода в плеер (`/app`) | `source`: `"header"`, `"hero"`, `"modes"`, `"pricing"`, `"privacy"` | Нет |
 | `playback_started` | Первое событие реального воспроизведения (`<audio>` `playing`) внутри активной сессии; не чаще раза за сессию | `activity`: `"focus"`, `"gym"`, `"run"` | Нет |
-| `timer_started` | Пользователь запускает таймер (Фокус — Старт, Зал — пресет `60`/`90`/`120`, Бег — Старт) | `activity`: `"focus"`, `"gym"`, `"run"` | Нет |
+| `timer_started` | Пользователь запускает или возобновляет с паузы таймер (Фокус — Старт/возобновление, Зал — пресет `60`/`90`/`120`, Бег — Старт/возобновление) | `activity`: `"focus"`, `"gym"`, `"run"` | Нет |
 | `active_session_3m` | Набралось **180 секунд** реального воспроизведения при одновременно запущенном таймере в одной непрерывной сессии; не чаще раза за сессию | `activity`: `"focus"`, `"gym"`, `"run"` | Нет |
 | `playback_error` | Показан строгий баннер ошибки (`FR-007`) | `activity`: `"focus"`, `"gym"`, `"run"`; `error_code`: только из белого списка (10 кодов ниже) | Нет |
 | `feedback_click` | Клик по ссылке обратной связи в Telegram (`@TapaemHamsterCombat`) | `page`: `"landing"`, `"player"`, `"privacy"` | Нет |
@@ -71,8 +71,8 @@ pageview (/ или /app)
 
 ## 5. Настройка Яндекс Метрики и соответствие 152-ФЗ
 
-- **Переменная окружения `YM_ID`:** необязательный числовой идентификатор счётчика (`^\d{5,12}$`). При отсутствии или невалидном значении [`app/main.py`](../app/main.py) не вставляет код счётчика в HTML, а вызовы `trackGoal()` работают как безопасные заглушки (no-op).
-- **Переменная `PUBLIC_BASE_URL`:** абсолютный адрес площадки для тегов Open Graph (по умолчанию `https://second-wave-dksl.mia0.amvera.tech`, проверяется на схему `http`/`https` и отсутствие опасных символов).
+- **Переменная окружения `YM_ID`:** необязательный числовой идентификатор счётчика (строго ASCII-цифры `^[0-9]{5,12}$`). При отсутствии или невалидном значении [`app/main.py`](../app/main.py) не вставляет код счётчика в HTML, а вызовы `trackGoal()` работают как безопасные заглушки (no-op).
+- **Переменная `PUBLIC_BASE_URL`:** абсолютный адрес площадки для тегов Open Graph (по умолчанию `https://second-wave-dksl.mia0.amvera.tech`, проверяется на схему `http`/`https` и отсутствие `userinfo`, query, fragment, `&` и опасных символов).
 - **Настройка в кабинете Метрики (обязательно перед публичным запуском):**
   1. Включить Вебвизор с параметром **«отключить запись содержимого полей ввода»** (настройка конфиденциальности в интерфейсе Метрики).
   2. Настроить 6 целей с типом **JavaScript-событие** и точными идентификаторами из раздела 2 (`open_player`, `playback_started`, `timer_started`, `active_session_3m`, `playback_error`, `feedback_click`).
@@ -93,7 +93,7 @@ pageview (/ или /app)
 | 1 | HTTPS/TLS и корректный домен | Выполнено | Встроенный TLS на Amvera (`https://second-wave-dksl.mia0.amvera.tech/`), `PUBLIC_BASE_URL` валидируется в `app/main.py`. |
 | 2 | Секреты вне клиента, ответов и Git | Выполнено | `JAMENDO_CLIENT_ID` только в `.env`/Amvera; `_RedactSecretsFilter` в `app/main.py`; тест `test_frontend_has_no_secrets_trackers_or_yandex_refs`. |
 | 3 | Отсутствие SQL-/командных инъекций | Выполнено (конструктивно) | БД отсутствует (`ADR-0007`), shell-вызовы из запросов не выполняются. |
-| 4 | Валидация ввода и защита от XSS | Выполнено | Pydantic v2 `extra="forbid"`, валидация `YM_ID` (`^\d{5,12}$`) и `PUBLIC_BASE_URL`, рендер данных только через `textContent`, отсутствие `innerHTML` с внешними строками. |
+| 4 | Валидация ввода и защита от XSS | Выполнено | Pydantic v2 `extra="forbid"`, валидация `YM_ID` (`^[0-9]{5,12}$`, ASCII) и `PUBLIC_BASE_URL` (без `userinfo`/`query`/`fragment`/`&`), рендер данных только через `textContent`, отсутствие `innerHTML` с внешними строками. |
 | 5 | Защита прокси `/api/audio` от SSRF и открытых редиректов | Выполнено | HTTPS allowlist Jamendo/Audius; `.r2.cloudflarestorage.com` разрешён только на 2-м хопе редиректа Audius (прямые запросы к R2 → `403`); 24 теста в `tests/test_providers.py`. |
 | 6 | Ограничение частоты запросов (rate limit) | Выполнено | Скользящее окно в памяти (`app/rate_limit.py`) для `POST /api/tracks` и `GET /api/audio` (`429 rate_limited`, `Retry-After`) без сохранения IP в логах. |
 | 7 | Защитные заголовки ответов | Выполнено | `Cache-Control: no-store` и `X-Content-Type-Options: nosniff` на `/api/audio`, проверка `Content-Type`, `Cache-Control: no-cache` на HTML-страницах. |

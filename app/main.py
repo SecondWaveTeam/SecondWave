@@ -46,7 +46,7 @@ from app.services import TrackService
 logger = logging.getLogger("second_wave.app")
 _SECRET_QUERY_RE = re.compile(r"(client_id|from|token|signature)=[^&\s\"']+", re.IGNORECASE)
 DEFAULT_PUBLIC_BASE_URL = "https://second-wave-dksl.mia0.amvera.tech"
-_YM_ID_RE = re.compile(r"^\d{5,12}$")
+_YM_ID_RE = re.compile(r"^[0-9]{5,12}$", re.ASCII)
 _UNSAFE_HTML_CHARS_RE = re.compile(r"""["'<>\\]""")
 
 
@@ -63,10 +63,20 @@ def _parse_public_base_url(raw: str | None) -> str:
     candidate = raw.strip().rstrip("/")
     if not candidate or _UNSAFE_HTML_CHARS_RE.search(candidate):
         return DEFAULT_PUBLIC_BASE_URL
-    if any(ch.isspace() for ch in candidate):
+    if any(ch.isspace() for ch in candidate) or "&" in candidate:
         return DEFAULT_PUBLIC_BASE_URL
     parsed = urlsplit(candidate)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or "@" in parsed.netloc
+        or parsed.query
+        or parsed.fragment
+        or "?" in candidate
+        or "#" in candidate
+    ):
         return DEFAULT_PUBLIC_BASE_URL
     return candidate
 

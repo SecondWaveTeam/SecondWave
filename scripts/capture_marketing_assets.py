@@ -376,13 +376,14 @@ def capture_player_screen(
     activity: str,
     viewport: dict[str, int],
     output_path: Path,
+    theme: str = "light",
 ) -> None:
-    label = f"{activity}-{viewport['width']}x{viewport['height']}"
+    label = f"{activity}-{viewport['width']}x{viewport['height']}-{theme}"
     context = browser.new_context(
         viewport=viewport,
         device_scale_factor=1,
         locale="ru-RU",
-        color_scheme="light",
+        color_scheme=theme,
     )
     console_errors: list[str] = []
     page_errors: list[str] = []
@@ -418,6 +419,13 @@ def capture_player_screen(
     try:
         page.goto(f"{base_url}/app?activity={activity}", wait_until="networkidle")
         page.evaluate("() => document.fonts.ready")
+
+        if theme == "dark":
+            page.locator("#btn-theme-toggle").click()
+            page.wait_for_function(
+                "() => document.documentElement.getAttribute('data-theme') === 'dark' && !document.documentElement.hasAttribute('data-theme-switching')",
+                timeout=5000,
+            )
 
         if activity == "run":
             med_btn = page.locator('#bpm-presets .bpm-btn[data-bpm="medium"]')
@@ -532,6 +540,7 @@ def main() -> int:
     base_url = f"http://127.0.0.1:{port}"
 
     env = os.environ.copy()
+    env["YM_ID"] = ""
     env["YM_COUNTER_ID"] = ""
     env["JAMENDO_CLIENT_ID"] = env.get("JAMENDO_CLIENT_ID", "")
 
@@ -566,23 +575,27 @@ def main() -> int:
                 desktop = {"width": 1280, "height": 800}
                 mobile = {"width": 390, "height": 844}
 
-                for activity in ("focus", "gym", "run"):
-                    capture_player_screen(
-                        browser,
-                        base_url,
-                        wav_cache,
-                        activity,
-                        desktop,
-                        SCREENS_DIR / f"{activity}-desktop.png",
-                    )
-                    capture_player_screen(
-                        browser,
-                        base_url,
-                        wav_cache,
-                        activity,
-                        mobile,
-                        SCREENS_DIR / f"{activity}-mobile.png",
-                    )
+                for theme in ("light", "dark"):
+                    suffix = "-dark" if theme == "dark" else ""
+                    for activity in ("focus", "gym", "run"):
+                        capture_player_screen(
+                            browser,
+                            base_url,
+                            wav_cache,
+                            activity,
+                            desktop,
+                            SCREENS_DIR / f"{activity}-desktop{suffix}.png",
+                            theme=theme,
+                        )
+                        capture_player_screen(
+                            browser,
+                            base_url,
+                            wav_cache,
+                            activity,
+                            mobile,
+                            SCREENS_DIR / f"{activity}-mobile{suffix}.png",
+                            theme=theme,
+                        )
 
                 render_og_cover(browser)
             finally:
@@ -592,7 +605,15 @@ def main() -> int:
             (SCREENS_DIR / "focus-desktop.png", STATIC_ASSETS_DIR / "screen-focus-desktop.png"),
             (SCREENS_DIR / "gym-desktop.png", STATIC_ASSETS_DIR / "screen-gym-desktop.png"),
             (SCREENS_DIR / "run-desktop.png", STATIC_ASSETS_DIR / "screen-run-desktop.png"),
+            (SCREENS_DIR / "focus-desktop-dark.png", STATIC_ASSETS_DIR / "screen-focus-desktop-dark.png"),
+            (SCREENS_DIR / "gym-desktop-dark.png", STATIC_ASSETS_DIR / "screen-gym-desktop-dark.png"),
+            (SCREENS_DIR / "run-desktop-dark.png", STATIC_ASSETS_DIR / "screen-run-desktop-dark.png"),
             (SCREENS_DIR / "focus-mobile.png", STATIC_ASSETS_DIR / "screen-focus-mobile.png"),
+            (SCREENS_DIR / "gym-mobile.png", STATIC_ASSETS_DIR / "screen-gym-mobile.png"),
+            (SCREENS_DIR / "run-mobile.png", STATIC_ASSETS_DIR / "screen-run-mobile.png"),
+            (SCREENS_DIR / "focus-mobile-dark.png", STATIC_ASSETS_DIR / "screen-focus-mobile-dark.png"),
+            (SCREENS_DIR / "gym-mobile-dark.png", STATIC_ASSETS_DIR / "screen-gym-mobile-dark.png"),
+            (SCREENS_DIR / "run-mobile-dark.png", STATIC_ASSETS_DIR / "screen-run-mobile-dark.png"),
             (COVER_PNG, STATIC_ASSETS_DIR / "og-cover.png"),
         ]
         for src, dst in copies:

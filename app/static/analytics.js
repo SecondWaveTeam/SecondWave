@@ -29,7 +29,7 @@
 
   const ERROR_CODE_SET = new Set(ERROR_CODE_ALLOWLIST);
   const SAFE_PARAM_KEYS = new Set(["source", "activity", "error_code", "page"]);
-  const YM_ID_RE = /^\d{5,12}$/;
+  const YM_ID_RE = /^[0-9]{5,12}$/;
   const COOKIE_NOTICE_STORAGE_KEY = "sw_cookie_notice_dismissed";
   const ACTIVE_SESSION_THRESHOLD_SEC = 180;
   const MAX_TICK_DT_SEC = 2.0;
@@ -42,18 +42,17 @@
   }
 
   function sanitizeParams(goalName, params) {
-    if (!params || typeof params !== "object") {
-      return undefined;
-    }
     const safe = {};
-    for (const key of Object.keys(params)) {
-      if (!SAFE_PARAM_KEYS.has(key)) continue;
-      const value = params[key];
-      if (key === "error_code") {
-        safe.error_code = normalizeErrorCode(value, "audio_stream_error");
-      } else if (typeof value === "string") {
-        const cleaned = value.trim().slice(0, 64);
-        if (cleaned) safe[key] = cleaned;
+    if (params && typeof params === "object") {
+      for (const key of Object.keys(params)) {
+        if (!SAFE_PARAM_KEYS.has(key)) continue;
+        const value = params[key];
+        if (key === "error_code") {
+          safe.error_code = normalizeErrorCode(value, "audio_stream_error");
+        } else if (typeof value === "string") {
+          const cleaned = value.trim().slice(0, 64);
+          if (cleaned) safe[key] = cleaned;
+        }
       }
     }
     if (goalName === "playback_error" && !safe.error_code) {
@@ -153,6 +152,8 @@
     }
   }
 
+  const COOKIE_BANNER_GAP_PX = 24;
+
   function mountCookieBanner() {
     if (typeof document === "undefined" || !getYmId()) return;
     if (isCookieNoticeDismissed()) return;
@@ -166,26 +167,62 @@
 
     const text = document.createElement("p");
     text.className = "cookie-banner-text";
-    text.append("Используем Яндекс Метрику для обезличенной статистики посещений (без записи ввода). ");
+    text.textContent =
+      "Используем Яндекс Метрику (Вебвизор с отключённой записью ввода) для обезличенной статистики посещений.";
+
+    const actions = document.createElement("div");
+    actions.className = "cookie-banner-actions";
 
     const link = document.createElement("a");
     link.href = "/privacy";
     link.className = "cookie-banner-link";
     link.textContent = "Данные и cookie";
-    text.appendChild(link);
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn-outline-pill btn-sm cookie-banner-btn sw-press";
     btn.textContent = "Понятно";
+
+    const syncClearance = () => {
+      if (!banner.isConnected) return;
+      const rect = banner.getBoundingClientRect();
+      const clearance = Math.ceil(rect.height + COOKIE_BANNER_GAP_PX);
+      document.body.style.paddingBottom = `${clearance}px`;
+    };
+
+    let resizeObserver = null;
+    const onResize = () => syncClearance();
+
     btn.addEventListener("click", () => {
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("resize", onResize);
+      }
+      document.body.style.paddingBottom = "";
       dismissCookieNotice();
       banner.remove();
     });
 
+    actions.appendChild(link);
+    actions.appendChild(btn);
     banner.appendChild(text);
-    banner.appendChild(btn);
+    banner.appendChild(actions);
     document.body.appendChild(banner);
+
+    syncClearance();
+    if (typeof ResizeObserver === "function") {
+      resizeObserver = new ResizeObserver(syncClearance);
+      resizeObserver.observe(banner);
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", onResize);
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(syncClearance);
+      }
+    }
   }
 
   function bindClickTracking() {
@@ -224,6 +261,7 @@
     ACTIVE_SESSION_THRESHOLD_SEC,
     MAX_TICK_DT_SEC,
     normalizeErrorCode,
+    sanitizeParams,
     trackGoal,
     ActiveSessionTracker,
   };

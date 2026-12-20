@@ -97,23 +97,37 @@
               </div>
             </div>
             <div class="hero-side">
-              <p class="hero-subtitle">Выберите занятие, включите поток и запустите встроенный таймер в одной вкладке — без переключений и влияния на ваш основной стриминг.</p>
+              <p class="hero-subtitle">Выберите занятие, включите поток и запустите встроенный таймер в одной вкладке&nbsp;— без переключений и влияния на ваш основной стриминг.</p>
             </div>
           </div>
 
           <div class="studio-frame">
             <div class="hero-preview-grid">
               <figure class="shot-window">
-                <img
-                  src="/static/assets/screen-focus-desktop.png"
-                  width="1280"
-                  height="800"
-                  alt="Интерфейс плеера Second Wave в режиме «Фокус» на компьютере: поток Jamendo с указанием автора и лицензии, встроенный таймер циклов и коричневый шум"
-                />
+                <picture>
+                  <source
+                    media="(max-width: 639px)"
+                    srcset="/static/assets/screen-focus-mobile.png"
+                    data-light="/static/assets/screen-focus-mobile.png"
+                    data-dark="/static/assets/screen-focus-mobile-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <img
+                    src="/static/assets/screen-focus-desktop.png"
+                    data-light="/static/assets/screen-focus-desktop.png"
+                    data-dark="/static/assets/screen-focus-desktop-dark.png"
+                    width="1280"
+                    height="800"
+                    alt="Интерфейс плеера Second Wave в режиме «Фокус»: поток Jamendo с указанием автора и лицензии, встроенный таймер циклов и коричневый шум"
+                  />
+                </picture>
               </figure>
               <figure class="shot-phone">
                 <img
                   src="/static/assets/screen-focus-mobile.png"
+                  data-light="/static/assets/screen-focus-mobile.png"
+                  data-dark="/static/assets/screen-focus-mobile-dark.png"
                   width="390"
                   height="844"
                   alt="Тот же режим «Фокус» в мобильном браузере"
@@ -218,12 +232,25 @@
               data-mode-panel="focus"
             >
               <figure class="shot-window">
-                <img
-                  src="/static/assets/screen-focus-desktop.png"
-                  width="1280"
-                  height="800"
-                  alt="Режим «Фокус» в Second Wave: инструментальная музыка Jamendo, таймер циклов 25/5 и 50/10, коричневый шум"
-                />
+                <picture>
+                  <source
+                    media="(max-width: 639px)"
+                    srcset="/static/assets/screen-focus-mobile.png"
+                    data-light="/static/assets/screen-focus-mobile.png"
+                    data-dark="/static/assets/screen-focus-mobile-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <img
+                    src="/static/assets/screen-focus-desktop.png"
+                    data-light="/static/assets/screen-focus-desktop.png"
+                    data-dark="/static/assets/screen-focus-desktop-dark.png"
+                    width="1280"
+                    height="800"
+                    loading="lazy"
+                    alt="Режим «Фокус» в Second Wave: инструментальная музыка Jamendo, таймер циклов 25/5 и 50/10, коричневый шум"
+                  />
+                </picture>
               </figure>
               <div class="mode-info">
                 <h3 class="mode-title">Фокус</h3>
@@ -245,12 +272,25 @@
               data-mode-panel="gym"
             >
               <figure class="shot-window">
-                <img
-                  src="/static/assets/screen-gym-desktop.png"
-                  width="1280"
-                  height="800"
-                  alt="Режим «Зал» в Second Wave: энергичный поток Audius и быстрый таймер отдыха 60, 90 или 120 секунд"
-                />
+                <picture>
+                  <source
+                    media="(max-width: 639px)"
+                    srcset="/static/assets/screen-gym-mobile.png"
+                    data-light="/static/assets/screen-gym-mobile.png"
+                    data-dark="/static/assets/screen-gym-mobile-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <img
+                    src="/static/assets/screen-gym-desktop.png"
+                    data-light="/static/assets/screen-gym-desktop.png"
+                    data-dark="/static/assets/screen-gym-desktop-dark.png"
+                    width="1280"
+                    height="800"
+                    loading="lazy"
+                    alt="Режим «Зал» в Second Wave: энергичный поток Audius и быстрый таймер отдыха 60, 90 или 120 секунд"
+                  />
+                </picture>
               </figure>
               <div class="mode-info">
                 <h3 class="mode-title">Зал</h3>
@@ -272,12 +312,25 @@
               data-mode-panel="run"
             >
               <figure class="shot-window">
-                <img
-                  src="/static/assets/screen-run-desktop.png"
-                  width="1280"
-                  height="800"
-                  alt="Режим «Бег» в Second Wave: выбор темпа по ударам в минуту и интервалы бег/шаг с общим временем пробежки"
-                />
+                <picture>
+                  <source
+                    media="(max-width: 639px)"
+                    srcset="/static/assets/screen-run-mobile.png"
+                    data-light="/static/assets/screen-run-mobile.png"
+                    data-dark="/static/assets/screen-run-mobile-dark.png"
+                    width="390"
+                    height="844"
+                  />
+                  <img
+                    src="/static/assets/screen-run-desktop.png"
+                    data-light="/static/assets/screen-run-desktop.png"
+                    data-dark="/static/assets/screen-run-desktop-dark.png"
+                    width="1280"
+                    height="800"
+                    loading="lazy"
+                    alt="Режим «Бег» в Second Wave: выбор темпа по ударам в минуту и интервалы бег/шаг с общим временем пробежки"
+                  />
+                </picture>
               </figure>
               <div class="mode-info">
                 <h3 class="mode-title">Бег</h3>
@@ -397,7 +450,7 @@
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
               <div class="faq-body">
-                <p>Сам плеер не создаёт профиль пользователя или серверную историю прослушиваний. Очередь и настройки сессии живут только в открытой вкладке и сбрасываются при её закрытии. На витрине подключена базовая веб-аналитика (Яндекс Метрика) с отключённой записью полей ввода — подробности указаны в уведомлении о файлах cookie и <a href="/privacy">политике обработки данных</a>.</p>
+                <p>Сам плеер не создаёт профиль пользователя или серверную историю прослушиваний. Очередь и настройки сессии живут только в открытой вкладке и сбрасываются при её закрытии. Если на площадке подключён счётчик, на страницах сервиса (/, /app и /privacy) работает веб-аналитика Яндекс Метрика с Вебвизором и отключённой записью полей ввода (в настройках счётчика и через <code>ym-disable-keys</code> на всех полях). Подробности — в уведомлении о файлах cookie и <a href="/privacy">политике обработки данных</a>.</p>
               </div>
             </details>
           </div>
