@@ -42,6 +42,7 @@ uv run --with-requirements requirements.txt pytest -v tests/
 - `tests/test_providers.py` — адаптеры Jamendo и Audius (фильтры, BPM-пресеты, длительность `90–600 с`, CC-BY атрибуция `FR-006`), дедупликация `exclude_ids`, строгие коды ошибок `FR-007`, защита прокси `GET /api/audio` (SSRF, 2-хоповый редирект Audius → R2, `Cache-Control: no-store`, `Content-Type`) и редакция секретов в логах (`_RedactSecretsFilter`).
 - `tests/test_p1.py` — `/api/health`, маршруты `/`, `/app`, `/privacy`, теги Open Graph, раздача статики, отсутствие секретов/сторонних трекеров во фронтенде и шаблонах, наличие элементов `FR-001`–`FR-007`, валидация `YM_ID`/`PUBLIC_BASE_URL`, сквозной поток дедупликации до `409 queue_exhausted` и JS-юнит-тесты таймеров (`timers.js`) и трекера активации (`analytics.js`).
 - `tests/test_rate_limit.py` — защита `POST /api/tracks` и `GET /api/audio` от всплесков трафика (`429 rate_limited`, `Retry-After`, отсутствие IP в логах).
+- `tests/test_e2e_p1.py` — детерминированный оффлайн Playwright E2E-тест полного сценария P1 (`/` → тёмная тема → `/app?theme=dark` → **Бег** + `175–190+` + атрибуция `FR-006` → XSS-проверка формы интервалов → подтверждение смены режима `FR-005` на **Фокус** → **Зал** с пресетами `60/90/120`). Пакет `playwright` намеренно **не** добавлен в `requirements.txt`: без него тест помечается `SKIPPED` с подсказкой по установке (просмотр причины: `pytest -rs tests/`). Для локального запуска: `pip install playwright && playwright install chromium`.
 
 ## Документация проекта
 
