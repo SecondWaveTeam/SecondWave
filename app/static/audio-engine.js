@@ -38,6 +38,7 @@
       this._suppressedErrorAttempt = null;
       this._wakeLock = null;
       this._wantWakeLock = false;
+      this._duckUntil = 0;
 
       this._bindAudioEvents();
       this._bindVisibilityWakeLock();
@@ -163,7 +164,13 @@
       this.musicVolume = clamped;
       const gain = this._toPerceptualGain(clamped);
       if (this.musicGain && this.ctx) {
-        this.musicGain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.02);
+        const now = this.ctx.currentTime;
+        const param = this.musicGain.gain;
+        if (typeof param.cancelScheduledValues === "function") {
+          param.cancelScheduledValues(now);
+        }
+        this._duckUntil = 0;
+        param.setTargetAtTime(gain, now, 0.02);
       } else {
         this.audio.volume = gain;
       }
@@ -298,6 +305,7 @@
       this.audio.removeAttribute("src");
       this.audio.load();
       this.stopBrownNoise();
+      this._duckUntil = 0;
       this.setWakeLockNeeded(false);
     }
 
@@ -328,14 +336,20 @@
 
       const now = ctx.currentTime;
       const targetVol = this._musicGainValue();
+      const duckVol = targetVol * 0.2;
+      const holdEnd = now + 1.50;
+      const restoreEnd = now + 1.85;
 
       // Deeper, bounded ducking across the full cue with guaranteed restoration
       if (this.musicGain) {
-        this.musicGain.gain.cancelScheduledValues(now);
-        this.musicGain.gain.setValueAtTime(targetVol, now);
-        this.musicGain.gain.linearRampToValueAtTime(targetVol * 0.2, now + 0.04);
-        this.musicGain.gain.setValueAtTime(targetVol * 0.2, now + 1.45);
-        this.musicGain.gain.linearRampToValueAtTime(targetVol, now + 1.80);
+        const param = this.musicGain.gain;
+        const startVol = this._duckUntil > now ? param.value : targetVol;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(startVol, now);
+        param.linearRampToValueAtTime(duckVol, now + 0.04);
+        param.setValueAtTime(duckVol, holdEnd);
+        param.linearRampToValueAtTime(targetVol, restoreEnd);
+        this._duckUntil = restoreEnd;
       }
 
       if (style === "focus") {

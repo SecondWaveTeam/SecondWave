@@ -182,6 +182,11 @@ def test_landing_and_privacy_invariants() -> None:
         ):
             assert marker in html, f"Missing landing marker: {marker}"
 
+        assert 'data-analytics-open-player="header"' not in html
+        assert "header-cta" not in html
+        assert "footer-note" not in html
+        assert "Учебный некоммерческий проект" not in html
+
         faq_items = re.findall(r'<details class="faq-item">', html)
         assert len(faq_items) == 6, f"Expected 6 FAQ items, got {len(faq_items)}"
 
@@ -292,6 +297,11 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
 
     # Footer links to /privacy
     assert 'href="/privacy"' in html
+
+    # Default audio levels: music 50%, brown noise off (0)
+    assert re.search(r'<input[^>]*id="music-volume"[^>]*value="50"', html)
+    assert 'id="music-volume-val">50%<' in html
+    assert re.search(r'<input[^>]*id="noise-volume"[^>]*value="0"', html)
 
 
 def test_ym_id_env_validation_and_injection(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -825,3 +835,186 @@ const AudioEngine = global.SecondWaveAudioEngine;
     )
     assert res.returncode == 0, f"Node audio engine tests failed:\n{res.stderr}\n{res.stdout}"
     assert "ALL_JS_AUDIO_ENGINE_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS audio engine unit tests")
+def test_js_audio_engine_defaults_and_cue_ducking() -> None:
+    engine_path = (STATIC_DIR / "audio-engine.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const vm = require('vm');
+const fs = require('fs');
+
+function createAudioParam(initial = 0) {{
+  const events = [];
+  const param = {{
+    value: initial,
+    events,
+    cancelScheduledValues(t) {{
+      for (let i = events.length - 1; i >= 0; i -= 1) {{
+        if (events[i].t >= t) events.splice(i, 1);
+      }}
+      events.push({{ op: 'cancel', t }});
+    }},
+    setValueAtTime(v, t) {{
+      assert(Number.isFinite(v) && Number.isFinite(t), 'setValueAtTime must use finite numbers');
+      param.value = v;
+      events.push({{ op: 'set', v, t }});
+    }},
+    linearRampToValueAtTime(v, t) {{
+      assert(Number.isFinite(v) && Number.isFinite(t), 'linearRampToValueAtTime must use finite numbers');
+      events.push({{ op: 'linear', v, t }});
+    }},
+    exponentialRampToValueAtTime(v, t) {{
+      assert(Number.isFinite(v) && v > 0 && Number.isFinite(t), 'exponentialRampToValueAtTime must use finite positive value');
+      events.push({{ op: 'exp', v, t }});
+    }},
+    setTargetAtTime(v, t, tc) {{
+      assert(Number.isFinite(v) && Number.isFinite(t) && Number.isFinite(tc) && tc > 0);
+      param.value = v;
+      events.push({{ op: 'target', v, t, tc }});
+    }},
+  }};
+  return param;
+}}
+
+function createFakeAudio() {{
+  return {{
+    paused: true,
+    ended: false,
+    seeking: false,
+    readyState: 0,
+    volume: 1,
+    crossOrigin: '',
+    preload: '',
+    addEventListener() {{}},
+    getAttribute() {{ return null; }},
+    removeAttribute() {{}},
+    load() {{}},
+    pause() {{}},
+  }};
+}}
+
+const oscillators = [];
+const gainNodes = [];
+let ctxTime = 10;
+
+class FakeAudioContext {{
+  constructor() {{
+    this.state = 'running';
+    this.destination = {{ kind: 'destination' }};
+  }}
+  get currentTime() {{ return ctxTime; }}
+  resume() {{ return Promise.resolve(); }}
+  createGain() {{
+    const node = {{
+      kind: 'gain',
+      gain: createAudioParam(1),
+      connections: [],
+      connect(dest) {{ this.connections.push(dest); return dest; }},
+    }};
+    gainNodes.push(node);
+    return node;
+  }}
+  createDynamicsCompressor() {{
+    return {{
+      kind: 'compressor',
+      threshold: {{ value: 0 }},
+      knee: {{ value: 0 }},
+      ratio: {{ value: 1 }},
+      attack: {{ value: 0 }},
+      release: {{ value: 0 }},
+      connections: [],
+      connect(dest) {{ this.connections.push(dest); return dest; }},
+    }};
+  }}
+  createMediaElementSource() {{
+    return {{ kind: 'media', connections: [], connect(dest) {{ this.connections.push(dest); return dest; }} }};
+  }}
+  createOscillator() {{
+    const osc = {{
+      type: 'sine',
+      frequency: createAudioParam(440),
+      connections: [],
+      startedAt: null,
+      stoppedAt: null,
+      connect(dest) {{ this.connections.push(dest); return dest; }},
+      start(t) {{ assert(Number.isFinite(t)); this.startedAt = t; }},
+      stop(t) {{ assert(Number.isFinite(t) && t > this.startedAt); this.stoppedAt = t; }},
+    }};
+    oscillators.push(osc);
+    return osc;
+  }}
+}}
+
+global.window = {{ AudioContext: FakeAudioContext }};
+vm.runInThisContext(fs.readFileSync({json.dumps(engine_path)}, 'utf8'));
+const AudioEngine = global.SecondWaveAudioEngine;
+
+(async () => {{
+  const engine = new AudioEngine({{ audioElement: createFakeAudio() }});
+  assert.strictEqual(engine.musicVolume, 0.5);
+  assert.strictEqual(engine.noiseVolume, 0);
+
+  // 1. Focus cue: 4 sine tones -> masterGain (bypassing musicGain), duck to 0.2x with hold covering full cue
+  await engine.playCue('focus');
+  const expectedTarget = 0.25; // 0.5^2 perceptual gain
+  const expectedDuck = expectedTarget * 0.2;
+  assert.strictEqual(oscillators.length, 4);
+  for (const osc of oscillators) {{
+    assert.strictEqual(osc.type, 'sine');
+    assert.strictEqual(osc.connections.length, 1);
+    const env = osc.connections[0];
+    assert.strictEqual(env.connections[0], engine.masterGain);
+    assert.notStrictEqual(env.connections[0], engine.musicGain);
+  }}
+  const mgEvents = engine.musicGain.gain.events;
+  const set0 = mgEvents.find((e) => e.op === 'set' && e.t === 10);
+  const rampDown = mgEvents.find((e) => e.op === 'linear' && Math.abs(e.v - expectedDuck) < 1e-6);
+  const hold = mgEvents.find((e) => e.op === 'set' && Math.abs(e.v - expectedDuck) < 1e-6 && e.t >= 11.46);
+  const rampUp = mgEvents.find((e) => e.op === 'linear' && Math.abs(e.v - expectedTarget) < 1e-6 && e.t > hold.t);
+  assert(set0 && Math.abs(set0.v - expectedTarget) < 1e-6);
+  assert(rampDown && hold && rampUp);
+
+  // 2. Repeated playCue during active ducking MUST NOT jump back to full targetVol
+  ctxTime = 10.5;
+  engine.musicGain.gain.value = expectedDuck;
+  engine.musicGain.gain.events.length = 0;
+  await engine.playCue('run');
+  assert.strictEqual(oscillators.length, 10); // 4 focus + 6 run
+  const runOscs = oscillators.slice(4);
+  let maxEnd = 0;
+  for (const osc of runOscs) {{
+    assert.strictEqual(osc.type, 'triangle');
+    maxEnd = Math.max(maxEnd, osc.stoppedAt);
+  }}
+  const repeatSet = engine.musicGain.gain.events.find((e) => e.op === 'set' && e.t === 10.5);
+  assert(repeatSet && Math.abs(repeatSet.v - expectedDuck) < 1e-6, 'Repeat cue jumped back to full volume');
+  const repeatHold = engine.musicGain.gain.events.find((e) => e.op === 'set' && Math.abs(e.v - expectedDuck) < 1e-6 && e.t > 10.5);
+  assert(repeatHold && repeatHold.t >= maxEnd - 0.02, 'Hold window must cover last Gym/Run note');
+
+  // 3. setMusicVolume(0) during active ducking cancels scheduled ramps and never unmutes
+  ctxTime = 11.0;
+  engine.setMusicVolume(0);
+  const afterMute = engine.musicGain.gain.events;
+  const futureRamps = afterMute.filter((e) => (e.op === 'linear' || e.op === 'set') && e.t >= 11.0);
+  assert.strictEqual(futureRamps.length, 0, 'Pending ducking ramps must be cancelled on mute');
+  const muteTarget = afterMute.find((e) => e.op === 'target' && e.t === 11.0);
+  assert(muteTarget && muteTarget.v === 0, 'Mute must immediately target 0');
+  assert.strictEqual(engine.musicVolume, 0);
+  assert.strictEqual(engine._duckUntil, 0);
+
+  console.log('ALL_JS_CUE_DUCKING_TESTS_PASSED');
+}})().catch((err) => {{
+  console.error(err);
+  process.exit(1);
+}});
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node cue ducking tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_CUE_DUCKING_TESTS_PASSED" in res.stdout
