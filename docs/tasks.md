@@ -124,7 +124,7 @@
 
 **Зависит от:** T-05. **Требования:** FR-001–FR-007, D1, D2, ADR-0006.
 
-**Статус:** готовы `README.md`, `SECURITY.md`, расширенный `docs/security-checklist.md` (11 разделов), `docs/deploy.md`, `scripts/deploy.sh`, 73 оффлайн-теста (`tests/test_models.py`, `tests/test_providers.py`, `tests/test_p1.py`, `tests/test_rate_limit.py`), конфиги деплоя (`Dockerfile`, `.dockerignore`, `amvera.yml`) и протокол `docs/research/mobile-audio.md`; стенд `https://second-wave-dksl.mia0.amvera.tech/` (`mia0`) проверен из РФ без VPN. Задача остаётся открытой до финального редеплоя актуального релиза, проверки `D2` (реальный iPhone) и добавления 1 Playwright E2E-теста.
+**Статус:** готовы `README.md`, `SECURITY.md`, расширенный `docs/security-checklist.md` (11 разделов), `docs/deploy.md`, `scripts/deploy.sh`, 78 оффлайн-тестов (`tests/test_models.py`, `tests/test_providers.py`, `tests/test_p1.py`, `tests/test_rate_limit.py`), конфиги деплоя (`Dockerfile`, `.dockerignore`, `amvera.yml`) и протокол `docs/research/mobile-audio.md`; стенд `https://second-wave-dksl.mia0.amvera.tech/` (`mia0`) проверен из РФ без VPN. Задача остаётся открытой до финального редеплоя актуального релиза, проверки `D2` (реальный iPhone) и добавления 1 Playwright E2E-теста.
 
 ---
 
