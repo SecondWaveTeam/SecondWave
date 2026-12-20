@@ -116,14 +116,17 @@ class AudiusProvider:
             else None
         )
 
-        tracks: list[TrackItem] = []
+        ranked_tracks: list[tuple[bool, TrackItem]] = []
         for raw in payload["data"]:
             if not isinstance(raw, dict):
                 continue
             item = self._map_track(raw, bpm_range=bpm_range)
             if item is not None:
-                tracks.append(item)
-        return tracks
+                is_custom_bpm = raw.get("is_custom_bpm") is True
+                ranked_tracks.append((is_custom_bpm, item))
+        if bpm_range is not None:
+            ranked_tracks.sort(key=lambda pair: not pair[0])
+        return [item for _, item in ranked_tracks]
 
     @staticmethod
     def _map_track(

@@ -59,6 +59,10 @@
     activitiesById: {},
     activity: "focus",
     bpmPreset: "medium",
+    activeBpmPreset: null,
+    queueBpmPreset: null,
+    bpmRequestVersion: 0,
+    activeRefillVersion: -1,
     theme: "light",
     sessionActive: false,
     loading: false,
@@ -100,6 +104,7 @@
     playedCountDesktop: document.getElementById("played-count-desktop"),
     runBpmPanel: document.getElementById("run-bpm-panel"),
     bpmBtns: Array.from(document.querySelectorAll("#bpm-presets .bpm-btn")),
+    bpmPendingHint: document.getElementById("bpm-pending-hint"),
 
     btnStartSession: document.getElementById("btn-start-session"),
     btnStartLabel: document.getElementById("btn-start-label"),
@@ -524,11 +529,18 @@
     if (state.loading) return;
     hideError();
     setLoadingVisual(true);
+    const reqVersion = state.bpmRequestVersion;
+    const reqActivity = state.activity;
+    const reqBpmPreset = state.bpmPreset;
 
     try {
       await audio.ensureContext();
       const tracks = await requestTracksBatch();
+      if (state.activity !== reqActivity || state.bpmRequestVersion !== reqVersion) {
+        return;
+      }
       state.queue = tracks.filter((t) => !state.excludedTrackIds.has(t.id));
+      state.queueBpmPreset = reqActivity === "run" ? reqBpmPreset : null;
       state.sessionActive = true;
       els.stageMeta.classList.remove("hidden");
       els.btnStartSession.classList.add("hidden");
@@ -536,6 +548,9 @@
       updateOrbState();
       await playNextTrack();
     } catch (err) {
+      if (state.activity !== reqActivity || state.bpmRequestVersion !== reqVersion) {
+        return;
+      }
       showError({
         title: "Не удалось запустить поток",
         message: err.message,
@@ -548,17 +563,37 @@
   }
 
   async function refillQueue() {
-    if (state.refilling || !state.sessionActive) return;
+    if (!state.sessionActive) return;
+    const reqVersion = state.bpmRequestVersion;
+    if (state.refilling && state.activeRefillVersion === reqVersion) return;
+    const reqActivity = state.activity;
+    const reqBpmPreset = state.bpmPreset;
     state.refilling = true;
+    state.activeRefillVersion = reqVersion;
     try {
       const tracks = await requestTracksBatch();
+      if (
+        !state.sessionActive ||
+        state.activity !== reqActivity ||
+        state.bpmRequestVersion !== reqVersion
+      ) {
+        return;
+      }
       const existingIds = new Set(state.queue.map((t) => t.id));
       const fresh = tracks.filter(
         (t) => !state.excludedTrackIds.has(t.id) && !existingIds.has(t.id)
       );
       state.queue.push(...fresh);
+      state.queueBpmPreset = reqActivity === "run" ? reqBpmPreset : null;
       renderQueueMeta();
     } catch (err) {
+      if (
+        !state.sessionActive ||
+        state.activity !== reqActivity ||
+        state.bpmRequestVersion !== reqVersion
+      ) {
+        return;
+      }
       showError({
         title: "Очередь не пополнилась",
         message: err.message,
@@ -566,7 +601,10 @@
         code: err.code || "catalog_unavailable",
       });
     } finally {
-      state.refilling = false;
+      if (state.activeRefillVersion === reqVersion) {
+        state.refilling = false;
+        state.activeRefillVersion = -1;
+      }
     }
   }
 
@@ -592,6 +630,12 @@
       const nextTrack = state.queue.shift();
       state.currentTrack = nextTrack;
       state.currentTrackCounted = false;
+      if (state.activity === "run") {
+        state.activeBpmPreset = state.queueBpmPreset || state.bpmPreset;
+      } else {
+        state.activeBpmPreset = null;
+      }
+      updateBpmPendingHint();
       state.excludedTrackIds.add(nextTrack.id);
       renderTrack(nextTrack);
       renderQueueMeta();
@@ -648,6 +692,11 @@
     hideError();
 
     state.sessionActive = false;
+    state.activeBpmPreset = null;
+    state.queueBpmPreset = null;
+    state.bpmRequestVersion += 1;
+    state.activeRefillVersion = -1;
+    state.refilling = false;
     state.queue = [];
     state.currentTrack = null;
     state.currentTrackCounted = false;
@@ -659,6 +708,7 @@
     if (sessionTracker) {
       sessionTracker.reset(state.activity);
     }
+    updateBpmPendingHint();
 
     syncNoiseUI(0);
     els.stageMeta.classList.add("hidden");
@@ -687,8 +737,9 @@
     els.trackArtist.textContent = track.artist;
     if (els.trackLicense) {
       const providerLabel = track.provider ? String(track.provider).toUpperCase() : "";
+      const bpmLabel = Number.isFinite(track.bpm) && track.bpm > 0 ? `${Math.round(track.bpm)} BPM` : "";
       const licenseLabel = track.license ? String(track.license) : "";
-      els.trackLicense.textContent = [providerLabel, licenseLabel].filter(Boolean).join(", ");
+      els.trackLicense.textContent = [providerLabel, bpmLabel, licenseLabel].filter(Boolean).join(" · ");
     }
     els.trackLink.href = track.track_url;
     els.trackAttribution.classList.remove("hidden");
@@ -743,8 +794,27 @@
     renderTimers();
   }
 
+  function updateBpmPendingHint() {
+    if (!els.bpmPendingHint) return;
+    const isPending =
+      state.sessionActive &&
+      state.activity === "run" &&
+      Boolean(state.currentTrack) &&
+      Boolean(state.activeBpmPreset) &&
+      state.activeBpmPreset !== state.bpmPreset;
+    if (isPending) {
+      els.bpmPendingHint.textContent = "Новый темп применится со следующего трека";
+      els.bpmPendingHint.classList.remove("hidden");
+    } else {
+      els.bpmPendingHint.textContent = "";
+      els.bpmPendingHint.classList.add("hidden");
+    }
+  }
+
   function setBpmPreset(preset) {
+    if (preset === state.bpmPreset) return;
     state.bpmPreset = preset;
+    state.bpmRequestVersion += 1;
     els.bpmBtns.forEach((btn) => {
       const active = btn.dataset.bpm === preset;
       btn.classList.toggle("active", active);
@@ -752,8 +822,12 @@
     });
     if (state.sessionActive && state.activity === "run") {
       state.queue = [];
-      state.excludedTrackIds.clear();
-      playNextTrack();
+      state.queueBpmPreset = null;
+      renderQueueMeta();
+      updateBpmPendingHint();
+      refillQueue();
+    } else {
+      updateBpmPendingHint();
     }
   }
 

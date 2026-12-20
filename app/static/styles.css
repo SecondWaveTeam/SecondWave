@@ -1555,3 +1555,9 @@ button:disabled {
     transform: none;
   }
 }
+
+.bpm-pending-hint {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: var(--sw-warn-text);
+}
