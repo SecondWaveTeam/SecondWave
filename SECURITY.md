@@ -1,6 +1,6 @@
 # Самопроверка безопасности — Second Wave (MVP / P1)
 
-Дата проверки: **2026-12-19**. Все пункты ниже заполнены по результатам фактической проверки кода, истории Git и запуска автотестов (подробный чек-лист по 11 разделам курса см. в [docs/security-checklist.md](docs/security-checklist.md)).
+Дата проверки: **2026-12-20**. Все пункты ниже заполнены по результатам фактической проверки кода, истории Git, запуска автотестов и независимой проверки прода `https://second-wave-dksl.mia0.amvera.tech/` (подробный чек-лист по 11 разделам курса см. в [docs/security-checklist.md](docs/security-checklist.md)).
 
 ---
 
@@ -49,5 +49,5 @@
 | Утечка `client_id` в `headers.next` Jamendo и логах `httpx` | **Исправлено** | `_RedactSecretsFilter` в `app/main.py`, сырые ответы Jamendo не пробрасываются на клиент; 3 регрессионных теста. |
 | 2-хоповый редирект Audius → Cloudflare R2 в `/api/audio` | **Исправлено** | Добавлен redirect-only allowlist `.r2.cloudflarestorage.com` с блокировкой прямых запросов к R2 (`403`); регрессионный тест `test_audio_proxy_follows_two_hop_audius_r2_redirect`. |
 | Отсутствие rate limit на `POST /api/tracks` и `GET /api/audio` (риск выжечь квоту Jamendo или положить контейнер при наплыве) | **Исправлено** | In-memory скользящее окно (`app/rate_limit.py`, `429 rate_limited`, `Retry-After`) с обезличенными ключами без логирования IP; тесты в `tests/test_rate_limit.py`. |
-| Проверка на боевом стенде Amvera (`F12 → Sources / Network`, редеплой обновлённого кода) | **В плане (`T-06`)** | Доступность `https://second-wave-dksl.mia0.amvera.tech/` из РФ без VPN подтверждена (19.12); после выкладки ветки проверить `F12 → Sources / Network` и редеплой в [docs/deploy.md](docs/deploy.md). |
+| Проверка на боевом стенде Amvera (`d17b098`) | **Частично закрыто (20.12)** | Независимой проверкой прода подтверждены `GET /api/health` (`200`, `766 ms`), отсутствие секретов и `.innerHTML` в `/static/*` и `POST /api/tracks`, отклонение `<script>` (`422`) и 8 SSRF-проб (`400`/`403`, прямой R2 → `403`). Осталось: ручной перезапуск в панели Amvera с замером `< 30 с` и проверка Push Protection в GitHub. |
 | Подключение Яндекс Метрики перед запуском на Product Radar | **В плане (Трек B)** | Вместе со счётчиком добавить уведомление о cookie, страницу Политики ПДн и отключить запись полей ввода в Вебвизоре (`ym-disable-keys`). |
