@@ -1,197 +1,549 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" id="meta-theme-color" content="#fdfcfc" />
   <title>Second Wave — музыка и таймер под активность</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <main class="shell">
-    <header class="header">
-      <div class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <h1>Second Wave</h1>
+  <div class="app-shell">
+    <!-- Top Studio Navigation -->
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <svg
+            class="brand-mark"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 10.2C4.7 6.8 7.3 6.8 9.5 10.2C11.7 13.6 14.3 13.6 16.5 10.2C18.7 6.8 21.3 6.8 23.5 10.2"
+              stroke="#0447ff"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+            <path
+              d="M2.5 16.2C4.7 12.8 7.3 12.8 9.5 16.2C11.7 19.6 14.3 19.6 16.5 16.2C18.7 12.8 21.3 12.8 23.5 16.2"
+              stroke="#ff4704"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span class="brand-name">Second Wave</span>
+        </div>
+
+        <nav class="activity-nav" aria-label="Выбор занятия">
+          <div class="activity-tabs" id="activity-tabs" role="tablist" aria-label="Занятие">
+            <button type="button" class="tab-btn active sw-press" data-activity="focus" role="tab" aria-selected="true">Фокус</button>
+            <button type="button" class="tab-btn sw-press" data-activity="gym" role="tab" aria-selected="false">Зал</button>
+            <button type="button" class="tab-btn sw-press" data-activity="run" role="tab" aria-selected="false">Бег</button>
+          </div>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="theme-toggle sw-press"
+            id="btn-theme-toggle"
+            aria-label="Включить тёмную тему"
+          >
+            <svg class="icon icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+            <svg class="icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+        </div>
       </div>
-      <p class="subtitle">Изолированный поток под занятие — без регистрации, рекламы и влияния на основной стриминг</p>
     </header>
 
-    <!-- Activity selector (FR-001) -->
-    <section class="card" aria-label="Выбор занятия">
-      <div class="section-label">1. Выберите занятие</div>
-      <div class="activity-tabs" id="activity-tabs" role="tablist">
-        <button type="button" class="tab-btn active" data-activity="focus" role="tab" aria-selected="true">Фокус</button>
-        <button type="button" class="tab-btn" data-activity="gym" role="tab" aria-selected="false">Зал</button>
-        <button type="button" class="tab-btn" data-activity="run" role="tab" aria-selected="false">Бег</button>
+    <!-- Main Studio Workbench -->
+    <main class="workbench">
+      <div class="section-head">
+        <h1 class="page-heading" id="activity-heading">Глубокий фокус</h1>
+        <p class="page-subtitle" id="activity-subtitle">Инструментальный поток без слов, таймер циклов и опциональный коричневый шум.</p>
       </div>
 
-      <!-- Run BPM preset selector (visible only in Run) -->
-      <div class="sub-panel hidden" id="run-bpm-panel">
-        <div class="sub-label">Темп пробежки (BPM)</div>
-        <div class="pill-group" id="bpm-presets">
-          <button type="button" class="pill-btn" data-bpm="easy">Лёгкий · 145–160</button>
-          <button type="button" class="pill-btn active" data-bpm="medium">Средний · 160–175</button>
-          <button type="button" class="pill-btn" data-bpm="fast">Быстрый · 175–190+</button>
-        </div>
+      <!-- Strict error banner (FR-007) -->
+      <section class="status-banner error-card hidden" id="error-banner" role="alert">
+        <div class="error-title" id="error-title">Ошибка каталога</div>
+        <p class="error-message" id="error-message"></p>
+        <div class="error-actions" id="error-actions"></div>
+      </section>
+
+      <!-- Mobile pause wake-lock warning (FR-004) -->
+      <section class="status-banner notice-banner hidden" id="pause-warning" role="status">
+        Музыка на паузе: мобильный браузер может приостановить таймер при блокировке экрана. Удерживаем экран активным (Wake Lock).
+      </section>
+
+      <div class="studio-grid">
+        <!-- Left Column: Audio Stage -->
+        <section class="studio-panel player-card" aria-label="Аудиопоток">
+          <!-- Session meta row (shown when active) -->
+          <div class="stage-meta hidden" id="stage-meta">
+            <div class="meta-counters-mobile">
+              <span class="meta-inline">Очередь <span class="font-mono-num meta-num" id="queue-count-mobile">0</span></span>
+              <span class="meta-inline">Прослушано <span class="font-mono-num meta-num" id="played-count-mobile">0</span></span>
+            </div>
+            <div class="meta-counters-desktop">
+              <span class="meta-pill">В очереди: <span class="font-mono-num meta-num" id="queue-count-desktop">0</span></span>
+              <span class="meta-pill">Прослушано: <span class="font-mono-num meta-num" id="played-count-desktop">0</span></span>
+            </div>
+            <button type="button" class="btn-outline-pill btn-end-session sw-press" id="btn-end-session">
+              <span class="label-mobile">Завершить</span>
+              <span class="label-desktop">Завершить сессию</span>
+            </button>
+          </div>
+
+          <!-- Run BPM selector (visible only in Run) -->
+          <div class="bpm-panel hidden" id="run-bpm-panel">
+            <div class="sub-label">Темп пробежки (BPM)</div>
+            <div class="bpm-group" id="bpm-presets" role="group" aria-label="Темп пробежки">
+              <button type="button" class="bpm-btn sw-press" data-bpm="easy" aria-pressed="false">
+                <span class="bpm-name">Лёгкий</span>
+                <span class="bpm-range font-mono-num">145–160</span>
+              </button>
+              <button type="button" class="bpm-btn active sw-press" data-bpm="medium" aria-pressed="true">
+                <span class="bpm-name">Средний</span>
+                <span class="bpm-range font-mono-num">160–175</span>
+              </button>
+              <button type="button" class="bpm-btn sw-press" data-bpm="fast" aria-pressed="false">
+                <span class="bpm-name">Быстрый</span>
+                <span class="bpm-range font-mono-num">175–190+</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Signature Audio Orb + Track Details -->
+          <div class="track-stage">
+            <div
+              class="sw-orb-shell"
+              id="audio-orb"
+              aria-hidden="true"
+              data-playing="false"
+              data-idle="true"
+            >
+              <svg
+                viewBox="0 0 120 120"
+                class="sw-orb-svg"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <defs>
+                  <clipPath id="sw-orb-clip">
+                    <circle cx="60" cy="60" r="56" />
+                  </clipPath>
+                  <linearGradient id="sw-orb-grad-primary" x1="16" y1="14" x2="104" y2="106" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#0447ff" />
+                    <stop offset="52%" stop-color="var(--orb-mid-stop)" />
+                    <stop offset="100%" stop-color="#ff4704" />
+                  </linearGradient>
+                  <linearGradient id="sw-orb-grad-arc" x1="98" y1="18" x2="22" y2="102" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ff4704" stop-opacity="var(--orb-arc-opacity-1)" />
+                    <stop offset="55%" stop-color="#0447ff" stop-opacity="var(--orb-arc-opacity-2)" />
+                    <stop offset="100%" stop-color="var(--orb-arc-end)" stop-opacity="0.45" />
+                  </linearGradient>
+                </defs>
+                <g clip-path="url(#sw-orb-clip)" class="sw-orb-clipped">
+                  <rect width="120" height="120" fill="var(--orb-inner-bg)" />
+                  <g class="sw-orb-core">
+                    <circle cx="60" cy="60" r="46" fill="url(#sw-orb-grad-primary)" opacity="var(--orb-core-opacity)" />
+                    <ellipse
+                      cx="45"
+                      cy="46"
+                      rx="34"
+                      ry="24"
+                      transform="rotate(-24 45 46)"
+                      fill="#0447ff"
+                      opacity="var(--orb-blue-opacity)"
+                    />
+                    <ellipse
+                      cx="78"
+                      cy="76"
+                      rx="32"
+                      ry="22"
+                      transform="rotate(-22 78 76)"
+                      fill="#ff4704"
+                      opacity="var(--orb-orange-opacity)"
+                    />
+                    <path
+                      d="M16 64 C 34 36, 86 36, 104 64 C 86 92, 34 92, 16 64 Z"
+                      fill="url(#sw-orb-grad-arc)"
+                      opacity="var(--orb-arc-opacity)"
+                    />
+                  </g>
+                  <circle cx="60" cy="60" r="46" stroke="var(--orb-ring-1)" stroke-width="1" />
+                  <circle cx="60" cy="60" r="31" stroke="var(--orb-ring-2)" stroke-width="1" />
+                  <circle cx="60" cy="60" r="14" fill="var(--orb-center-fill)" stroke="var(--orb-ring-3)" stroke-width="1" />
+                </g>
+              </svg>
+            </div>
+
+            <div class="track-info">
+              <h2 class="track-title" id="track-title">Нажмите «Запустить поток»</h2>
+              <p class="track-artist" id="track-artist">Очередь собирается из открытого каталога и не влияет на основной стриминг.</p>
+              <div class="track-attribution hidden" id="track-attribution">
+                <a id="track-link" href="#" target="_blank" rel="noopener noreferrer" class="attribution-link">
+                  <span>Открыть трек у автора</span>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15 3h6v6" />
+                    <path d="M10 14 21 3" />
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  </svg>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scrubber -->
+          <div class="progress-wrap">
+            <input
+              type="range"
+              id="seek-slider"
+              class="sw-range"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+              aria-label="Перемотка трека"
+              disabled
+            />
+            <div class="progress-times font-mono-num">
+              <span id="time-current">00:00</span>
+              <span id="time-total">00:00</span>
+            </div>
+          </div>
+
+          <!-- Primary Pill Transport Controls -->
+          <div class="player-controls">
+            <button type="button" class="btn-primary-pill sw-press" id="btn-start-session">
+              <svg class="icon icon-play" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="6 3 20 12 6 21 6 3" />
+              </svg>
+              <svg class="icon icon-loader hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+              </svg>
+              <span id="btn-start-label">Запустить поток</span>
+            </button>
+
+            <button type="button" class="btn-primary-pill btn-play-pause hidden sw-press" id="btn-play-pause" disabled>
+              <svg class="icon icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+              </svg>
+              <svg class="icon icon-resume hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="6 3 20 12 6 21 6 3" />
+              </svg>
+              <span id="btn-play-pause-label">Пауза</span>
+            </button>
+
+            <button type="button" class="btn-outline-pill btn-next-track sw-press" id="btn-next-track" disabled>
+              <span class="label-mobile">Следующий</span>
+              <span class="label-desktop">Следующий трек</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="5 4 15 12 5 20 5 4" />
+                <line x1="19" x2="19" y1="5" y2="19" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Volume row -->
+          <div class="volume-section">
+            <div class="volume-row">
+              <svg class="volume-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+                <path d="M16 9a5 5 0 0 1 0 6" />
+                <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
+              </svg>
+              <label for="music-volume" class="volume-label">
+                <span class="label-mobile">Громкость</span>
+                <span class="label-desktop">Громкость музыки</span>
+              </label>
+              <div class="volume-slider-wrap">
+                <input type="range" id="music-volume" class="sw-range sw-range-compact" min="0" max="100" value="70" aria-label="Громкость музыки" />
+              </div>
+              <span class="volume-val font-mono-num" id="music-volume-val">70%</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Column: Open Canvas-Level Timer & Sound Instrument -->
+        <section class="studio-panel timer-card" aria-label="Встроенный таймер">
+          <!-- Focus Pomodoro -->
+          <div id="timer-panel-focus" class="timer-panel">
+            <div class="timer-header">
+              <h2 class="timer-title">Таймер Фокуса</h2>
+              <span class="phase-pill" id="focus-phase-pill">Работа, цикл 1</span>
+            </div>
+
+            <div class="timer-display tabular-nums" id="focus-display" aria-live="off">25:00</div>
+
+            <!-- Group 1: Duration setup (presets OR exclusive custom editor) -->
+            <div class="duration-setup">
+              <div class="pill-group" id="focus-presets" role="group" aria-label="Пресеты Pomodoro">
+                <button type="button" class="pill-btn active sw-press" data-work="25" data-break="5" aria-pressed="true">
+                  <span class="label-mobile font-mono-num">25/5</span>
+                  <span class="label-desktop"><span class="font-mono-num">25 / 5</span> мин</span>
+                </button>
+                <button type="button" class="pill-btn sw-press" data-work="50" data-break="10" aria-pressed="false">
+                  <span class="label-mobile font-mono-num">50/10</span>
+                  <span class="label-desktop"><span class="font-mono-num">50 / 10</span> мин</span>
+                </button>
+                <button type="button" class="pill-btn pill-custom-toggle sw-press" id="btn-focus-custom-open" aria-expanded="false" aria-pressed="false">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="21" x2="14" y1="4" y2="4" />
+                    <line x1="10" x2="3" y1="4" y2="4" />
+                    <line x1="21" x2="12" y1="12" y2="12" />
+                    <line x1="8" x2="3" y1="12" y2="12" />
+                    <line x1="21" x2="16" y1="20" y2="20" />
+                    <line x1="12" x2="3" y1="20" y2="20" />
+                    <line x1="14" x2="14" y1="2" y2="6" />
+                    <line x1="8" x2="8" y1="10" y2="14" />
+                    <line x1="16" x2="16" y1="18" y2="22" />
+                  </svg>
+                  <span id="focus-custom-toggle-label">Свой цикл</span>
+                </button>
+              </div>
+
+              <form class="custom-editor hidden" id="focus-custom-form" novalidate>
+                <div class="custom-grid">
+                  <label class="field">
+                    <span>Работа (мин)</span>
+                    <input type="number" inputmode="numeric" id="focus-custom-work" class="font-mono-num" min="1" max="180" step="1" value="25" />
+                  </label>
+                  <label class="field">
+                    <span>Перерыв (мин)</span>
+                    <input type="number" inputmode="numeric" id="focus-custom-break" class="font-mono-num" min="1" max="180" step="1" value="5" />
+                  </label>
+                </div>
+                <div class="custom-actions">
+                  <button type="submit" class="btn-primary-pill btn-sm sw-press" id="btn-focus-apply">Применить</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="btn-focus-custom-cancel">← Пресеты</button>
+                </div>
+                <p class="field-error hidden" id="focus-custom-error" role="alert"></p>
+              </form>
+            </div>
+
+            <!-- Group 2: Timer actions (clearly separated from duration setup) -->
+            <div class="timer-controls">
+              <button type="button" class="btn-primary-pill btn-timer-toggle sw-press" id="btn-focus-toggle">
+                <svg class="icon icon-play" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="6 3 20 12 6 21 6 3" />
+                </svg>
+                <svg class="icon icon-pause hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="14" y="4" width="4" height="16" rx="1" />
+                  <rect x="6" y="4" width="4" height="16" rx="1" />
+                </svg>
+                <span class="label-mobile" id="focus-toggle-label-mobile">Старт</span>
+                <span class="label-desktop" id="focus-toggle-label-desktop">Старт таймера</span>
+              </button>
+              <button type="button" class="btn-outline-pill btn-timer-aux sw-press" id="btn-focus-reset">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Сброс</span>
+              </button>
+              <button type="button" class="btn-outline-pill btn-timer-aux btn-cue-test sw-press" id="btn-test-cue-focus">
+                <svg class="icon icon-bell" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                <svg class="icon icon-check hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span class="label-mobile cue-label-mobile">Сигнал</span>
+                <span class="label-desktop cue-label-desktop">Тест сигнала</span>
+              </button>
+            </div>
+
+            <!-- Focus Brown Noise -->
+            <div class="noise-section" id="brown-noise-row">
+              <div class="noise-header">
+                <div class="noise-title-wrap">
+                  <svg class="noise-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                    <path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                    <path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                  </svg>
+                  <label for="noise-volume" class="noise-label">Коричневый шум</label>
+                </div>
+                <div class="noise-controls-right">
+                  <span class="noise-val font-mono-num" id="noise-volume-val">Выкл</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked="false"
+                    aria-label="Коричневый шум"
+                    id="btn-noise-switch"
+                    class="switch-btn sw-press"
+                  >
+                    <span class="switch-track" aria-hidden="true">
+                      <span class="switch-thumb"></span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+              <div class="noise-slider-wrap">
+                <input type="range" id="noise-volume" class="sw-range sw-range-compact" min="0" max="100" value="0" aria-label="Уровень коричневого шума" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Gym Rest Timer -->
+          <div id="timer-panel-gym" class="timer-panel hidden">
+            <div class="timer-header">
+              <h2 class="timer-title">Таймер отдыха</h2>
+              <span class="phase-pill" id="gym-status-pill">Готов</span>
+            </div>
+
+            <div class="timer-display tabular-nums" id="gym-display" aria-live="off">00:00</div>
+            <p class="gym-hint">Нажмите на интервал, чтобы сразу запустить обратный отсчёт между подходами.</p>
+
+            <div class="gym-presets" id="gym-presets" role="group" aria-label="Интервалы отдыха">
+              <button type="button" class="pill-btn gym-pill sw-press" data-sec="60" aria-pressed="false"><span class="font-mono-num">60</span> с</button>
+              <button type="button" class="pill-btn gym-pill sw-press" data-sec="90" aria-pressed="false"><span class="font-mono-num">90</span> с</button>
+              <button type="button" class="pill-btn gym-pill sw-press" data-sec="120" aria-pressed="false"><span class="font-mono-num">120</span> с</button>
+            </div>
+
+            <div class="timer-controls">
+              <button type="button" class="btn-outline-pill btn-timer-aux sw-press" id="btn-gym-reset">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Сброс</span>
+              </button>
+              <button type="button" class="btn-outline-pill btn-timer-aux btn-cue-test sw-press" id="btn-test-cue-gym">
+                <svg class="icon icon-bell" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                <svg class="icon icon-check hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span class="label-mobile cue-label-mobile">Сигнал</span>
+                <span class="label-desktop cue-label-desktop">Тест сигнала</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Run Interval Timer -->
+          <div id="timer-panel-run" class="timer-panel hidden">
+            <div class="timer-header">
+              <h2 class="timer-title">Интервалы пробежки</h2>
+              <div class="run-meta-pills">
+                <span class="phase-pill phase-pill-strong" id="run-phase-label">Бег</span>
+                <span class="phase-pill" id="run-elapsed-pill">Всего <span class="font-mono-num" id="run-elapsed-time">00:00</span></span>
+              </div>
+            </div>
+
+            <div class="timer-display tabular-nums" id="run-display" aria-live="off">03:00</div>
+
+            <!-- Group 1: Run presets OR exclusive custom editor -->
+            <div class="duration-setup">
+              <div class="pill-group" id="run-presets" role="group" aria-label="Пресеты интервалов">
+                <button type="button" class="pill-btn sw-press" data-run="1" data-walk="1" aria-pressed="false">
+                  <span class="label-mobile font-mono-num">1/1</span>
+                  <span class="label-desktop"><span class="font-mono-num">1 / 1</span> мин</span>
+                </button>
+                <button type="button" class="pill-btn active sw-press" data-run="3" data-walk="1" aria-pressed="true">
+                  <span class="label-mobile font-mono-num">3/1</span>
+                  <span class="label-desktop"><span class="font-mono-num">3 / 1</span> мин</span>
+                </button>
+                <button type="button" class="pill-btn sw-press" data-run="5" data-walk="1" aria-pressed="false">
+                  <span class="label-mobile font-mono-num">5/1</span>
+                  <span class="label-desktop"><span class="font-mono-num">5 / 1</span> мин</span>
+                </button>
+                <button type="button" class="pill-btn pill-custom-toggle sw-press" id="btn-run-custom-open" aria-expanded="false" aria-pressed="false">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="21" x2="14" y1="4" y2="4" />
+                    <line x1="10" x2="3" y1="4" y2="4" />
+                    <line x1="21" x2="12" y1="12" y2="12" />
+                    <line x1="8" x2="3" y1="12" y2="12" />
+                    <line x1="21" x2="16" y1="20" y2="20" />
+                    <line x1="12" x2="3" y1="20" y2="20" />
+                    <line x1="14" x2="14" y1="2" y2="6" />
+                    <line x1="8" x2="8" y1="10" y2="14" />
+                    <line x1="16" x2="16" y1="18" y2="22" />
+                  </svg>
+                  <span id="run-custom-toggle-label">
+                    <span class="label-mobile">Свой</span>
+                    <span class="label-desktop">Свой интервал</span>
+                  </span>
+                </button>
+              </div>
+
+              <form class="custom-editor hidden" id="run-custom-form" novalidate>
+                <div class="custom-grid">
+                  <label class="field">
+                    <span>Бег (мин)</span>
+                    <input type="number" inputmode="numeric" id="run-custom-run" class="font-mono-num" min="1" max="180" step="1" value="3" />
+                  </label>
+                  <label class="field">
+                    <span>Шаг (мин)</span>
+                    <input type="number" inputmode="numeric" id="run-custom-walk" class="font-mono-num" min="1" max="180" step="1" value="1" />
+                  </label>
+                </div>
+                <div class="custom-actions">
+                  <button type="submit" class="btn-primary-pill btn-sm sw-press" id="btn-run-apply">Применить</button>
+                  <button type="button" class="btn-outline-pill btn-sm sw-press" id="btn-run-custom-cancel">← Пресеты</button>
+                </div>
+                <p class="field-error hidden" id="run-custom-error" role="alert"></p>
+              </form>
+            </div>
+
+            <!-- Group 2: Run timer actions -->
+            <div class="timer-controls">
+              <button type="button" class="btn-primary-pill btn-timer-toggle sw-press" id="btn-run-toggle">
+                <svg class="icon icon-play" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="6 3 20 12 6 21 6 3" />
+                </svg>
+                <svg class="icon icon-pause hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="14" y="4" width="4" height="16" rx="1" />
+                  <rect x="6" y="4" width="4" height="16" rx="1" />
+                </svg>
+                <span class="label-mobile" id="run-toggle-label-mobile">Старт</span>
+                <span class="label-desktop" id="run-toggle-label-desktop">Старт интервалов</span>
+              </button>
+              <button type="button" class="btn-outline-pill btn-timer-aux sw-press" id="btn-run-reset">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Сброс</span>
+              </button>
+              <button type="button" class="btn-outline-pill btn-timer-aux btn-cue-test sw-press" id="btn-test-cue-run">
+                <svg class="icon icon-bell" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </svg>
+                <svg class="icon icon-check hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span class="label-mobile cue-label-mobile">Сигнал</span>
+                <span class="label-desktop cue-label-desktop">Тест сигнала</span>
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
+    </main>
 
-      <div class="primary-actions">
-        <button type="button" class="btn-primary" id="btn-start-session">Запустить поток</button>
-        <button type="button" class="btn-ghost hidden" id="btn-end-session">Завершить сессию</button>
+    <!-- Quiet Studio Footer -->
+    <footer class="site-footer">
+      <div class="footer-inner">
+        Музыка предоставляется по открытым лицензиям через Jamendo API (CC-BY, Фокус) и Audius API (Зал и Бег). Сессия живёт только во вкладке браузера.
       </div>
-    </section>
-
-    <!-- Strict error banner (FR-007) -->
-    <section class="card error-card hidden" id="error-banner" role="alert">
-      <div class="error-title" id="error-title">Ошибка каталога</div>
-      <p class="error-message" id="error-message"></p>
-      <div class="error-actions" id="error-actions"></div>
-    </section>
-
-    <!-- Mobile pause wake-lock warning (FR-004) -->
-    <section class="notice-banner hidden" id="pause-warning" role="status">
-      Музыка на паузе: мобильный браузер может приостановить таймер при блокировке экрана. Удерживаем экран активным (Wake Lock).
-    </section>
-
-    <!-- Player & CC-BY Attribution (FR-003, FR-006) -->
-    <section class="card player-card" aria-label="Плеер">
-      <div class="player-top">
-        <span class="badge" id="session-badge">Сессия не запущена</span>
-        <span class="queue-meta" id="queue-meta"></span>
-      </div>
-
-      <div class="track-info">
-        <div class="track-title" id="track-title">Выберите занятие и нажмите «Запустить поток»</div>
-        <div class="track-artist" id="track-artist">—</div>
-        <div class="track-attribution hidden" id="track-attribution">
-          <span class="license-tag" id="track-license"></span>
-          <a id="track-link" href="#" target="_blank" rel="noopener noreferrer">Открыть трек у автора ↗</a>
-        </div>
-      </div>
-
-      <div class="progress-wrap">
-        <input
-          type="range"
-          id="seek-slider"
-          class="seek-slider"
-          min="0"
-          max="1000"
-          step="1"
-          value="0"
-          aria-label="Перемотка трека"
-          disabled
-        />
-        <div class="progress-times">
-          <span id="time-current">00:00</span>
-          <span id="time-total">00:00</span>
-        </div>
-      </div>
-
-      <div class="player-controls">
-        <button type="button" class="btn-control" id="btn-play-pause" disabled>Пауза</button>
-        <button type="button" class="btn-control" id="btn-next-track" disabled>Следующий трек →</button>
-      </div>
-
-      <div class="slider-row">
-        <label for="music-volume">Громкость музыки</label>
-        <input type="range" id="music-volume" min="0" max="100" value="70" />
-        <span class="slider-val" id="music-volume-val">70%</span>
-      </div>
-
-      <!-- Brown noise slider (Focus only, off by default) -->
-      <div class="slider-row" id="brown-noise-row">
-        <label for="noise-volume">Коричневый шум</label>
-        <input type="range" id="noise-volume" min="0" max="100" value="0" />
-        <span class="slider-val" id="noise-volume-val">Выкл</span>
-      </div>
-    </section>
-
-    <!-- Built-in Activity Timers (FR-004) -->
-    <section class="card timer-card" aria-label="Встроенный таймер">
-      <!-- Focus Pomodoro -->
-      <div id="timer-panel-focus" class="timer-panel">
-        <div class="timer-header">
-          <span class="section-label">Таймер Фокуса (Pomodoro)</span>
-          <span class="phase-pill" id="focus-phase-pill">Работа · цикл 1</span>
-        </div>
-        <div class="timer-display" id="focus-display">25:00</div>
-        <div class="pill-group" id="focus-presets">
-          <button type="button" class="pill-btn active" data-work="25" data-break="5">25 / 5 мин</button>
-          <button type="button" class="pill-btn" data-work="50" data-break="10">50 / 10 мин</button>
-        </div>
-        <div class="custom-intervals">
-          <label class="field">
-            <span>Работа (мин)</span>
-            <input type="number" id="focus-custom-work" min="1" max="180" step="1" value="25" />
-          </label>
-          <label class="field">
-            <span>Перерыв (мин)</span>
-            <input type="number" id="focus-custom-break" min="1" max="180" step="1" value="5" />
-          </label>
-          <button type="button" class="btn-ghost" id="btn-focus-apply">Применить</button>
-        </div>
-        <p class="field-error hidden" id="focus-custom-error"></p>
-        <div class="timer-controls">
-          <button type="button" class="btn-secondary" id="btn-focus-toggle">Старт таймера</button>
-          <button type="button" class="btn-ghost" id="btn-focus-reset">Сброс</button>
-          <button type="button" class="btn-ghost" id="btn-test-cue-focus">Тест сигнала</button>
-        </div>
-      </div>
-
-      <!-- Gym Rest Timer -->
-      <div id="timer-panel-gym" class="timer-panel hidden">
-        <div class="timer-header">
-          <span class="section-label">Таймер отдыха (Зал)</span>
-          <span class="phase-pill" id="gym-status-pill">Готов</span>
-        </div>
-        <div class="timer-display" id="gym-display">00:00</div>
-        <div class="pill-group" id="gym-presets">
-          <button type="button" class="pill-btn" data-sec="60">60 с</button>
-          <button type="button" class="pill-btn" data-sec="90">90 с</button>
-          <button type="button" class="pill-btn" data-sec="120">120 с</button>
-        </div>
-        <div class="timer-controls">
-          <button type="button" class="btn-ghost" id="btn-gym-reset">Сброс</button>
-          <button type="button" class="btn-ghost" id="btn-test-cue-gym">Тест сигнала</button>
-        </div>
-      </div>
-
-      <!-- Run Interval Timer -->
-      <div id="timer-panel-run" class="timer-panel hidden">
-        <div class="timer-header">
-          <span class="section-label">Интервалы пробежки</span>
-          <span class="phase-pill" id="run-phase-pill">Бег · всего 00:00</span>
-        </div>
-        <div class="timer-display" id="run-display">03:00</div>
-        <div class="pill-group" id="run-presets">
-          <button type="button" class="pill-btn" data-run="1" data-walk="1">1 / 1 мин</button>
-          <button type="button" class="pill-btn active" data-run="3" data-walk="1">3 / 1 мин</button>
-          <button type="button" class="pill-btn" data-run="5" data-walk="1">5 / 1 мин</button>
-        </div>
-        <div class="custom-intervals">
-          <label class="field">
-            <span>Бег (мин)</span>
-            <input type="number" id="run-custom-run" min="1" max="180" step="1" value="3" />
-          </label>
-          <label class="field">
-            <span>Шаг (мин)</span>
-            <input type="number" id="run-custom-walk" min="1" max="180" step="1" value="1" />
-          </label>
-          <button type="button" class="btn-ghost" id="btn-run-apply">Применить</button>
-        </div>
-        <p class="field-error hidden" id="run-custom-error"></p>
-        <div class="timer-controls">
-          <button type="button" class="btn-secondary" id="btn-run-toggle">Старт интервалов</button>
-          <button type="button" class="btn-ghost" id="btn-run-reset">Сброс</button>
-          <button type="button" class="btn-ghost" id="btn-test-cue-run">Тест сигнала</button>
-        </div>
-      </div>
-    </section>
-
-    <footer class="footer">
-      Музыка предоставляется по открытым лицензиям через Jamendo API (CC-BY, Фокус) и Audius API (Зал / Бег). Сессия хранится только во вкладке браузера.
     </footer>
-  </main>
+  </div>
 
   <!-- Confirmation modal for switching activity during active timer (FR-005) -->
   <div class="modal-backdrop hidden" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
@@ -199,8 +551,8 @@
       <h2 id="confirm-title">Сбросить таймер и переключить занятие?</h2>
       <p>Текущий таймер и очередь прослушивания будут сброшены.</p>
       <div class="modal-actions">
-        <button type="button" class="btn-primary" id="btn-confirm-yes">Да, переключить</button>
-        <button type="button" class="btn-ghost" id="btn-confirm-cancel">Отмена</button>
+        <button type="button" class="btn-primary-pill btn-sm sw-press" id="btn-confirm-yes">Сбросить и переключить</button>
+        <button type="button" class="btn-outline-pill btn-sm sw-press" id="btn-confirm-cancel">Остаться</button>
       </div>
     </div>
   </div>
