@@ -15,6 +15,24 @@
     RunIntervalTimer,
   } = window.SecondWaveTimers;
   const AudioEngine = window.SecondWaveAudioEngine;
+  const analytics = window.SecondWaveAnalytics || null;
+  const VALID_ACTIVITIES = ["focus", "gym", "run"];
+
+  function trackGoal(goalName, params) {
+    if (analytics && typeof analytics.trackGoal === "function") {
+      analytics.trackGoal(goalName, params);
+    }
+  }
+
+  function getInitialActivityFromQuery() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requested = (params.get("activity") || "").trim().toLowerCase();
+      return VALID_ACTIVITIES.includes(requested) ? requested : "focus";
+    } catch (_err) {
+      return "focus";
+    }
+  }
 
   const ACTIVITY_LABELS = { focus: "Фокус", gym: "Зал", run: "Бег" };
   const ACTIVITY_META = {
@@ -55,6 +73,7 @@
     switchingTrack: false,
     consecutiveTrackFailures: 0,
     isPlaying: false,
+    playbackStartedSent: false,
     lastNoiseLevel: DEFAULT_NOISE_LEVEL,
     cueTimers: {},
     focusCustomOpen: false,
@@ -318,16 +337,25 @@
     }
   }
 
+  const sessionTracker = analytics ? new analytics.ActiveSessionTracker("focus") : null;
+
   // Audio engine
   const audio = new AudioEngine({
     audioElement: els.audioEl,
     onEnded: () => playNextTrack(),
     onNextTrack: () => playNextTrack(),
+    onActualPlaying: () => {
+      if (state.sessionActive && !state.playbackStartedSent) {
+        state.playbackStartedSent = true;
+        trackGoal("playback_started", { activity: state.activity });
+      }
+    },
     onPlayError: (msg) => {
       showError({
         title: "Ошибка воспроизведения",
         message: msg,
         actions: ["retry"],
+        code: "audio_stream_error",
       });
     },
     onPlayStateChange: (isPlaying) => {
@@ -376,6 +404,17 @@
     });
     renderTimers();
     updateWakeLockAndPauseNotice();
+
+    if (sessionTracker) {
+      const reached3m = sessionTracker.tick({
+        nowMs: Date.now(),
+        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
+        isTimerRunning: isAnyTimerRunning(),
+      });
+      if (reached3m) {
+        trackGoal("active_session_3m", { activity: state.activity });
+      }
+    }
   }
 
   function updateWakeLockAndPauseNotice() {
@@ -392,7 +431,12 @@
     els.errorActions.textContent = "";
   }
 
-  function showError({ title, message, actions = [] }) {
+  function showError({ title, message, actions = [], code = "audio_stream_error" }) {
+    const safeCode = analytics
+      ? analytics.normalizeErrorCode(code, "audio_stream_error")
+      : "audio_stream_error";
+    trackGoal("playback_error", { activity: state.activity, error_code: safeCode });
+
     els.errorTitle.textContent = title || "Ошибка каталога";
     els.errorMessage.textContent = message || "Не удалось получить треки.";
     els.errorActions.textContent = "";
@@ -496,6 +540,7 @@
         title: "Не удалось запустить поток",
         message: err.message,
         actions: err.actions || ["retry"],
+        code: err.code || "catalog_unavailable",
       });
     } finally {
       setLoadingVisual(false);
@@ -518,6 +563,7 @@
         title: "Очередь не пополнилась",
         message: err.message,
         actions: err.actions || ["retry"],
+        code: err.code || "catalog_unavailable",
       });
     } finally {
       state.refilling = false;
@@ -580,6 +626,7 @@
             ? "Нажмите «Продолжить» для запуска звука."
             : "Трек недоступен на стороне каталога. Нажмите «Следующий трек» или «Повторить».",
           actions: ["retry"],
+          code: isAutoplayBlocked ? "autoplay_blocked" : "audio_stream_error",
         });
         els.btnPlayPause.disabled = false;
         els.btnNextTrack.disabled = false;
@@ -608,6 +655,10 @@
     state.playedCount = 0;
     state.switchingTrack = false;
     state.consecutiveTrackFailures = 0;
+    state.playbackStartedSent = false;
+    if (sessionTracker) {
+      sessionTracker.reset(state.activity);
+    }
 
     syncNoiseUI(0);
     els.stageMeta.classList.add("hidden");
@@ -666,6 +717,9 @@
   function applyActivitySwitch(nextActivity) {
     endSession();
     state.activity = nextActivity;
+    if (sessionTracker) {
+      sessionTracker.reset(nextActivity);
+    }
     setFocusCustomOpen(false);
     setRunCustomOpen(false);
 
@@ -728,6 +782,17 @@
     els.runTogglePauseIcon.classList.toggle("hidden", !r.running);
 
     updateWakeLockAndPauseNotice();
+
+    if (sessionTracker) {
+      const reached3m = sessionTracker.tick({
+        nowMs: Date.now(),
+        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
+        isTimerRunning: isAnyTimerRunning(),
+      });
+      if (reached3m) {
+        trackGoal("active_session_3m", { activity: state.activity });
+      }
+    }
   }
 
   // Event bindings
@@ -768,6 +833,17 @@
     syncNoiseUI(pct);
     await audio.setBrownNoiseVolume(pct / 100);
     updateWakeLockAndPauseNotice();
+
+    if (sessionTracker) {
+      const reached3m = sessionTracker.tick({
+        nowMs: Date.now(),
+        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
+        isTimerRunning: isAnyTimerRunning(),
+      });
+      if (reached3m) {
+        trackGoal("active_session_3m", { activity: state.activity });
+      }
+    }
   });
 
   els.btnNoiseSwitch.addEventListener("click", async () => {
@@ -776,6 +852,17 @@
     syncNoiseUI(nextPct);
     await audio.setBrownNoiseVolume(nextPct / 100);
     updateWakeLockAndPauseNotice();
+
+    if (sessionTracker) {
+      const reached3m = sessionTracker.tick({
+        nowMs: Date.now(),
+        isPlaying: state.sessionActive && audio.isActuallyPlaying(),
+        isTimerRunning: isAnyTimerRunning(),
+      });
+      if (reached3m) {
+        trackGoal("active_session_3m", { activity: state.activity });
+      }
+    }
   });
 
   // Focus timer controls
@@ -831,6 +918,7 @@
       focusTimer.pause();
     } else {
       focusTimer.start();
+      trackGoal("timer_started", { activity: "focus" });
     }
     renderTimers();
   });
@@ -860,6 +948,7 @@
       btn.classList.add("active");
       btn.setAttribute("aria-pressed", "true");
       gymTimer.start(Number(btn.dataset.sec));
+      trackGoal("timer_started", { activity: "gym" });
       renderTimers();
     });
   });
@@ -935,6 +1024,7 @@
       runTimer.pause();
     } else {
       runTimer.start();
+      trackGoal("timer_started", { activity: "run" });
     }
     renderTimers();
   });
@@ -1036,6 +1126,10 @@
   syncRangeProgress(els.noiseVolume);
   syncFocusCustomChip();
   syncRunCustomChip();
+  const initialActivity = getInitialActivityFromQuery();
+  if (initialActivity !== "focus") {
+    applyActivitySwitch(initialActivity);
+  }
   updateOrbState();
   loadActivities();
   renderTimers();

@@ -4,10 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#fdfcfc" />
+  <meta name="description" content="Бесплатный веб-плеер со встроенными таймерами для учёбы, зала и бега. Без регистрации и рекламы." />
   <title>Second Wave — музыка и таймер под активность</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <!-- YM_HEAD -->
+  <script src="/static/analytics.js" defer></script>
 </head>
 <body>
+  <!-- YM_NOSCRIPT -->
   <div class="app-shell">
     <!-- Top Studio Navigation -->
     <header class="site-header">
@@ -208,7 +213,7 @@
             <input
               type="range"
               id="seek-slider"
-              class="sw-range"
+              class="sw-range ym-disable-keys"
               min="0"
               max="1000"
               step="1"
@@ -268,7 +273,7 @@
                 <span class="label-desktop">Громкость музыки</span>
               </label>
               <div class="volume-slider-wrap">
-                <input type="range" id="music-volume" class="sw-range sw-range-compact" min="0" max="100" value="70" aria-label="Громкость музыки" />
+                <input type="range" id="music-volume" class="sw-range sw-range-compact ym-disable-keys" min="0" max="100" value="70" aria-label="Громкость музыки" />
               </div>
               <span class="volume-val font-mono-num" id="music-volume-val">70%</span>
             </div>
@@ -317,11 +322,11 @@
                 <div class="custom-grid">
                   <label class="field">
                     <span>Работа (мин)</span>
-                    <input type="number" inputmode="numeric" id="focus-custom-work" class="font-mono-num" min="1" max="180" step="1" value="25" />
+                    <input type="number" inputmode="numeric" id="focus-custom-work" class="font-mono-num ym-disable-keys" min="1" max="180" step="1" value="25" />
                   </label>
                   <label class="field">
                     <span>Перерыв (мин)</span>
-                    <input type="number" inputmode="numeric" id="focus-custom-break" class="font-mono-num" min="1" max="180" step="1" value="5" />
+                    <input type="number" inputmode="numeric" id="focus-custom-break" class="font-mono-num ym-disable-keys" min="1" max="180" step="1" value="5" />
                   </label>
                 </div>
                 <div class="custom-actions">
@@ -393,7 +398,7 @@
                 </div>
               </div>
               <div class="noise-slider-wrap">
-                <input type="range" id="noise-volume" class="sw-range sw-range-compact" min="0" max="100" value="0" aria-label="Уровень коричневого шума" />
+                <input type="range" id="noise-volume" class="sw-range sw-range-compact ym-disable-keys" min="0" max="100" value="0" aria-label="Уровень коричневого шума" />
               </div>
             </div>
           </div>
@@ -486,11 +491,11 @@
                 <div class="custom-grid">
                   <label class="field">
                     <span>Бег (мин)</span>
-                    <input type="number" inputmode="numeric" id="run-custom-run" class="font-mono-num" min="1" max="180" step="1" value="3" />
+                    <input type="number" inputmode="numeric" id="run-custom-run" class="font-mono-num ym-disable-keys" min="1" max="180" step="1" value="3" />
                   </label>
                   <label class="field">
                     <span>Шаг (мин)</span>
-                    <input type="number" inputmode="numeric" id="run-custom-walk" class="font-mono-num" min="1" max="180" step="1" value="1" />
+                    <input type="number" inputmode="numeric" id="run-custom-walk" class="font-mono-num ym-disable-keys" min="1" max="180" step="1" value="1" />
                   </label>
                 </div>
                 <div class="custom-actions">
@@ -540,8 +545,13 @@
 
     <!-- Quiet Studio Footer -->
     <footer class="site-footer">
-      <div class="footer-inner">
-        Музыка предоставляется по открытым лицензиям через Jamendo API (лицензии CC, Фокус) и Audius API (Зал и Бег). Сессия живёт только во вкладке браузера.
+      <div class="footer-inner footer-row">
+        <span>Музыка предоставляется по открытым лицензиям через Jamendo API (лицензии CC, Фокус) и Audius API (Зал и Бег). Сессия живёт только во вкладке браузера.</span>
+        <nav class="footer-links" aria-label="Ссылки">
+          <a href="/">О сервисе</a>
+          <a href="/privacy">Данные и cookie</a>
+          <a href="https://t.me/TapaemHamsterCombat" target="_blank" rel="noopener noreferrer" data-analytics-feedback="player">Отзыв</a>
+        </nav>
       </div>
     </footer>
   </div>
@@ -560,8 +570,8 @@
 
   <audio id="audio-el" crossorigin="anonymous" preload="auto"></audio>
 
-  <script src="/static/timers.js"></script>
-  <script src="/static/audio-engine.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/timers.js" defer></script>
+  <script src="/static/audio-engine.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

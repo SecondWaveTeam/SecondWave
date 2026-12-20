@@ -11,7 +11,7 @@
   "use strict";
 
   class AudioEngine {
-    constructor({ audioElement, onEnded, onPlayError, onNextTrack, onPlayStateChange } = {}) {
+    constructor({ audioElement, onEnded, onPlayError, onNextTrack, onPlayStateChange, onActualPlaying } = {}) {
       this.audio = audioElement || document.createElement("audio");
       this.audio.crossOrigin = "anonymous";
       this.audio.preload = "auto";
@@ -20,6 +20,7 @@
       this.onPlayError = onPlayError || null;
       this.onNextTrack = onNextTrack || null;
       this.onPlayStateChange = onPlayStateChange || null;
+      this.onActualPlaying = onActualPlaying || null;
 
       this.ctx = null;
       this.sourceNode = null;
@@ -31,6 +32,7 @@
       this.musicVolume = 0.7;
       this.noiseVolume = 0; // off by default (FR-004)
       this.currentTrack = null;
+      this._buffering = false;
       this._wakeLock = null;
       this._wantWakeLock = false;
 
@@ -40,15 +42,42 @@
 
     _bindAudioEvents() {
       this.audio.addEventListener("ended", () => {
+        this._buffering = false;
         if (typeof this.onEnded === "function") this.onEnded();
       });
       this.audio.addEventListener("play", () => {
         if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(true);
       });
+      this.audio.addEventListener("playing", () => {
+        this._buffering = false;
+        if (typeof this.onActualPlaying === "function") this.onActualPlaying();
+      });
+      this.audio.addEventListener("canplay", () => {
+        this._buffering = false;
+      });
+      this.audio.addEventListener("timeupdate", () => {
+        if (!this.audio.paused && !this.audio.ended && !this.audio.seeking && this.audio.readyState >= 3) {
+          this._buffering = false;
+        }
+      });
+      this.audio.addEventListener("waiting", () => {
+        this._buffering = true;
+      });
+      this.audio.addEventListener("stalled", () => {
+        this._buffering = true;
+      });
+      this.audio.addEventListener("seeking", () => {
+        this._buffering = true;
+      });
+      this.audio.addEventListener("seeked", () => {
+        this._buffering = this.audio.readyState < 3;
+      });
       this.audio.addEventListener("pause", () => {
+        this._buffering = false;
         if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(false);
       });
       this.audio.addEventListener("error", () => {
+        this._buffering = false;
         if (typeof this.onPlayError === "function") {
           this.onPlayError("Не удалось загрузить аудиопоток трека.");
         }
@@ -194,6 +223,7 @@
      */
     async playTrack(track, activityLabel) {
       this.currentTrack = track;
+      this._buffering = true;
       await this.ensureContext();
 
       const proxiedUrl = `/api/audio?url=${encodeURIComponent(track.audio_url)}`;
@@ -223,12 +253,24 @@
     }
 
     stopAll() {
+      this._buffering = false;
       this.audio.pause();
       this.audio.removeAttribute("src");
       this.audio.load();
       this.currentTrack = null;
       this.stopBrownNoise();
       this.setWakeLockNeeded(false);
+    }
+
+    isActuallyPlaying() {
+      return (
+        Boolean(this.audio.src) &&
+        !this.audio.paused &&
+        !this.audio.ended &&
+        !this.audio.seeking &&
+        this.audio.readyState >= 3 &&
+        !this._buffering
+      );
     }
 
     isAudioActive() {

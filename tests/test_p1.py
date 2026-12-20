@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -19,6 +20,7 @@ from app.services import TrackService
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 STATIC_DIR = ROOT / "app" / "static"
+TEMPLATES_DIR = ROOT / "app" / "templates"
 
 
 def _load_fixture(name: str) -> dict:
@@ -70,15 +72,39 @@ def test_health_and_static_assets_served() -> None:
         assert health.status_code == 200
         assert health.json() == {"status": "ok"}
 
-        index = client.get("/")
-        assert index.status_code == 200
-        assert "Second Wave" in index.text
-        assert "/static/timers.js" in index.text
-        assert "/static/audio-engine.js" in index.text
-        assert "/static/app.js" in index.text
-        assert "/static/styles.css" in index.text
+        landing = client.get("/")
+        assert landing.status_code == 200
+        assert landing.headers.get("cache-control") == "no-cache"
+        assert "Second Wave" in landing.text
+        assert 'href="/app"' in landing.text
+        assert "/static/analytics.js" in landing.text
+        assert "/static/favicon.svg" in landing.text
 
-        for asset in ("timers.js", "audio-engine.js", "app.js", "styles.css"):
+        player = client.get("/app")
+        assert player.status_code == 200
+        assert player.headers.get("cache-control") == "no-cache"
+        assert "Second Wave" in player.text
+        assert "/static/analytics.js" in player.text
+        assert "/static/timers.js" in player.text
+        assert "/static/audio-engine.js" in player.text
+        assert "/static/app.js" in player.text
+        assert "/static/styles.css" in player.text
+        assert "/static/favicon.svg" in player.text
+
+        privacy = client.get("/privacy")
+        assert privacy.status_code == 200
+        assert privacy.headers.get("cache-control") == "no-cache"
+        assert "Данные и cookie" in privacy.text
+        assert "/static/analytics.js" in privacy.text
+
+        favicon = client.get("/favicon.svg")
+        assert favicon.status_code == 200
+        assert "image/svg+xml" in favicon.headers.get("content-type", "")
+        assert "#0447ff" in favicon.text and "#ff4704" in favicon.text
+
+        assert client.get("/static/index.html").status_code == 404
+
+        for asset in ("analytics.js", "timers.js", "audio-engine.js", "app.js", "styles.css", "favicon.svg"):
             resp = client.get(f"/static/{asset}")
             assert resp.status_code == 200
             assert len(resp.text) > 100
@@ -95,16 +121,21 @@ def test_frontend_has_no_secrets_trackers_or_yandex_refs() -> None:
         "yandex-music",
         "localStorage",
     )
-    for path in STATIC_DIR.iterdir():
-        if not path.is_file():
-            continue
-        content = path.read_text(encoding="utf-8")
-        for token in forbidden:
-            assert token not in content, f"Forbidden token {token!r} found in {path.name}"
+    text_suffixes = {".html", ".css", ".js", ".svg"}
+    checked = 0
+    for base_dir in (STATIC_DIR, TEMPLATES_DIR):
+        for path in base_dir.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in text_suffixes:
+                continue
+            content = path.read_text(encoding="utf-8")
+            checked += 1
+            for token in forbidden:
+                assert token not in content, f"Forbidden token {token!r} found in {path.relative_to(ROOT)}"
+    assert checked >= 8
 
 
 def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
     # FR-001: 3 activities + Run BPM presets
     for marker in (
         'data-activity="focus"',
@@ -138,6 +169,62 @@ def test_frontend_contains_required_p1_controls_and_fr_elements() -> None:
     assert 'id="track-link"' in html
     assert 'id="seek-slider"' in html
     assert 'id="error-banner"' in html
+
+    # All 7 <input> elements must disable Webvisor key logging
+    inputs = re.findall(r"<input\b[^>]*>", html)
+    assert len(inputs) == 7
+    for inp in inputs:
+        assert "ym-disable-keys" in inp, f"Missing ym-disable-keys on {inp}"
+
+    # Footer links to /privacy
+    assert 'href="/privacy"' in html
+
+
+def test_ym_id_env_validation_and_injection(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Unset -> no Metrica script
+    monkeypatch.delenv("YM_ID", raising=False)
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    with TestClient(create_app()) as client:
+        for route in ("/", "/app", "/privacy"):
+            resp = client.get(route)
+            assert resp.status_code == 200
+            assert "mc.yandex.ru" not in resp.text
+            assert "__SW_YM_ID__" not in resp.text
+
+    # Invalid values -> rejected, not injected
+    for bad_id in ("123<script>", "abc", "1234", "1234567890123"):
+        monkeypatch.setenv("YM_ID", bad_id)
+        with TestClient(create_app()) as client:
+            for route in ("/", "/app", "/privacy"):
+                resp = client.get(route)
+                assert resp.status_code == 200
+                assert "mc.yandex.ru" not in resp.text
+                assert "<script>alert" not in resp.text
+                assert bad_id not in resp.text
+
+    # Invalid PUBLIC_BASE_URL -> falls back to default without injection
+    monkeypatch.setenv("YM_ID", "98765432")
+    monkeypatch.setenv("PUBLIC_BASE_URL", 'https://evil.example/" onclick="x')
+    with TestClient(create_app()) as client:
+        landing = client.get("/")
+        assert landing.status_code == 200
+        assert "https://second-wave-dksl.mia0.amvera.tech/" in landing.text
+        assert "evil.example" not in landing.text
+
+    # Valid YM_ID & PUBLIC_BASE_URL -> injected cleanly on /, /app, /privacy
+    monkeypatch.setenv("YM_ID", "98765432")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.org/")
+    with TestClient(create_app()) as client:
+        assert client.get("/static/index.html").status_code == 404
+        for route in ("/", "/app", "/privacy"):
+            resp = client.get(route)
+            assert resp.status_code == 200
+            assert "mc.yandex.ru/metrika/tag.js" in resp.text
+            assert 'window.__SW_YM_ID__ = "98765432";' in resp.text
+            assert "webvisor:true" in resp.text
+            assert "https://mc.yandex.ru/watch/98765432" in resp.text
+        assert 'content="https://example.org/"' in client.get("/").text
+        assert 'content="https://example.org/privacy"' in client.get("/privacy").text
 
 
 def test_p1_end_to_end_session_flow_dedup_and_exhaustion() -> None:
@@ -288,3 +375,85 @@ console.log('ALL_JS_TIMER_TESTS_PASSED');
     )
     assert res.returncode == 0, f"Node timer tests failed:\n{res.stderr}\n{res.stdout}"
     assert "ALL_JS_TIMER_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS analytics unit tests")
+def test_js_analytics_active_session_tracker_and_error_allowlist() -> None:
+    analytics_path = (STATIC_DIR / "analytics.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const {{
+  ERROR_CODE_ALLOWLIST,
+  ActiveSessionTracker,
+  normalizeErrorCode,
+}} = require({json.dumps(analytics_path)});
+
+// 1. Allowlist has exact 10 known codes and rejects arbitrary values
+assert.strictEqual(ERROR_CODE_ALLOWLIST.length, 10);
+assert.strictEqual(normalizeErrorCode('rate_limited'), 'rate_limited');
+assert.strictEqual(normalizeErrorCode('autoplay_blocked'), 'autoplay_blocked');
+assert.strictEqual(normalizeErrorCode('https://secret.example/?token=123'), 'audio_stream_error');
+assert.strictEqual(normalizeErrorCode('unexpected', 'catalog_unavailable'), 'catalog_unavailable');
+assert.strictEqual(normalizeErrorCode(null, 'not_in_list'), 'audio_stream_error');
+
+// 2. ActiveSessionTracker: 180s threshold, fires once, dt clamped to 2.0s
+const tracker = new ActiveSessionTracker('focus');
+let t = 10000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 0);
+
+// Background-tab jump of 5 minutes clamps to 2.0s
+t += 5 * 60 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Pause does not accumulate time and clears lastTickMs
+t += 60 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: false, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Resume sets baseline without counting gap
+t += 30 * 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Non-running timer (e.g., between Gym rest intervals) pauses accumulation without resetting
+t += 500;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: false }}), false);
+assert.strictEqual(tracker.elapsedSec, 2);
+
+// Multiple Gym rest timers accumulate in the same session
+tracker.activity = 'gym';
+let firedCount = 0;
+for (let i = 0; i < 180; i += 1) {{
+  t += 1000;
+  if (tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }})) {{
+    firedCount += 1;
+  }}
+}}
+assert.strictEqual(firedCount, 1);
+assert.strictEqual(tracker.fired, true);
+assert(tracker.elapsedSec >= 180);
+
+// Subsequent ticks never fire again
+t += 1000;
+assert.strictEqual(tracker.tick({{ nowMs: t, isPlaying: true, isTimerRunning: true }}), false);
+
+// Reset clears state completely
+tracker.reset('run');
+assert.strictEqual(tracker.activity, 'run');
+assert.strictEqual(tracker.elapsedSec, 0);
+assert.strictEqual(tracker.fired, false);
+assert.strictEqual(tracker.lastTickMs, null);
+assert.strictEqual(tracker.started, false);
+
+console.log('ALL_JS_ANALYTICS_TESTS_PASSED');
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node analytics tests failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_ANALYTICS_TESTS_PASSED" in res.stdout
