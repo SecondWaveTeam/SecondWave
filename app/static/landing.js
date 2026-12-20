@@ -27,11 +27,39 @@
     }
   };
 
+  const syncInternalThemeLinks = (theme) => {
+    for (const anchor of document.querySelectorAll("a[href]")) {
+      const rawHref = anchor.getAttribute("href");
+      if (!rawHref || rawHref.startsWith("#")) continue;
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawHref) || rawHref.startsWith("//")) continue;
+      let parsed;
+      try {
+        parsed = new URL(rawHref, window.location.origin);
+      } catch (_err) {
+        continue;
+      }
+      if (parsed.origin !== window.location.origin) continue;
+      if (parsed.pathname !== "/" && parsed.pathname !== "/app" && parsed.pathname !== "/privacy") {
+        continue;
+      }
+      if (theme === "dark") {
+        parsed.searchParams.set("theme", "dark");
+      } else {
+        parsed.searchParams.delete("theme");
+      }
+      const nextHref = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      if (rawHref !== nextHref) {
+        anchor.setAttribute("href", nextHref);
+      }
+    }
+  };
+
   const applyTheme = (nextTheme) => {
     currentTheme = nextTheme;
     root.setAttribute("data-theme-switching", "");
     root.setAttribute("data-theme", nextTheme);
     syncThemedScreenshots(nextTheme);
+    syncInternalThemeLinks(nextTheme);
     if (metaThemeColor) {
       metaThemeColor.setAttribute("content", nextTheme === "dark" ? "#11100f" : "#fdfcfc");
     }
@@ -48,7 +76,13 @@
     });
   };
 
-  syncThemedScreenshots(currentTheme);
+  const queryTheme = new URLSearchParams(window.location.search).get("theme");
+  if (queryTheme === "dark") {
+    applyTheme("dark");
+  } else {
+    syncThemedScreenshots(currentTheme);
+    syncInternalThemeLinks(currentTheme);
+  }
 
   if (btnThemeToggle) {
     btnThemeToggle.addEventListener("click", () => {

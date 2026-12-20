@@ -269,6 +269,14 @@ def create_app() -> FastAPI:
     )
     _register_exception_handlers(app)
 
+    @app.middleware("http")
+    async def static_revalidation_headers(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/static/") and path.endswith((".css", ".js")):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
     app.state.tracks_rate_limiter = SlidingWindowRateLimiter(
         limit=parse_rate_limit_env("RATE_LIMIT_TRACKS_PER_MIN", DEFAULT_TRACKS_RATE_LIMIT_PER_MIN),
         window_sec=DEFAULT_WINDOW_SEC,
