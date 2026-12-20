@@ -1018,3 +1018,76 @@ const AudioEngine = global.SecondWaveAudioEngine;
     )
     assert res.returncode == 0, f"Node cue ducking tests failed:\n{res.stderr}\n{res.stdout}"
     assert "ALL_JS_CUE_DUCKING_TESTS_PASSED" in res.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is required for JS landing theme tests")
+def test_js_landing_theme_query_propagation() -> None:
+    landing_js_path = (STATIC_DIR / "landing.js").as_posix()
+    script = f"""
+const assert = require('assert');
+const vm = require('vm');
+const fs = require('fs');
+
+function makeEl(attrs = {{}}) {{
+  const map = new Map(Object.entries(attrs));
+  const listeners = new Map();
+  return {{
+    getAttribute: (k) => (map.has(k) ? map.get(k) : null),
+    setAttribute: (k, v) => map.set(k, String(v)),
+    removeAttribute: (k) => map.delete(k),
+    addEventListener: (t, fn) => listeners.set(t, fn),
+    click: () => listeners.get('click')?.(),
+  }};
+}}
+
+const root = makeEl({{ 'data-theme': 'light' }});
+const meta = makeEl({{ content: '#fdfcfc' }});
+const toggle = makeEl({{ 'aria-label': 'Включить тёмную тему' }});
+const anchors = [
+  makeEl({{ href: '/' }}),
+  makeEl({{ href: '/app' }}),
+  makeEl({{ href: '/app?activity=run' }}),
+  makeEl({{ href: '/privacy' }}),
+  makeEl({{ href: '#modes' }}),
+  makeEl({{ href: 'https://www.jamendo.com/' }}),
+];
+
+global.document = {{
+  documentElement: root,
+  getElementById: (id) => ({{ 'meta-theme-color': meta, 'btn-theme-toggle': toggle }}[id] || null),
+  querySelectorAll: (sel) => (sel === 'a[href]' ? anchors : []),
+}};
+global.window = {{
+  location: {{ origin: 'https://second-wave.example', search: '?theme=dark' }},
+  requestAnimationFrame: (cb) => cb(),
+}};
+
+vm.runInThisContext(fs.readFileSync({json.dumps(landing_js_path)}, 'utf8'));
+
+assert.strictEqual(root.getAttribute('data-theme'), 'dark');
+assert.strictEqual(anchors[0].getAttribute('href'), '/?theme=dark');
+assert.strictEqual(anchors[1].getAttribute('href'), '/app?theme=dark');
+assert.strictEqual(anchors[2].getAttribute('href'), '/app?activity=run&theme=dark');
+assert.strictEqual(anchors[3].getAttribute('href'), '/privacy?theme=dark');
+assert.strictEqual(anchors[4].getAttribute('href'), '#modes');
+assert.strictEqual(anchors[5].getAttribute('href'), 'https://www.jamendo.com/');
+
+toggle.click();
+assert.strictEqual(root.getAttribute('data-theme'), 'light');
+assert.strictEqual(anchors[0].getAttribute('href'), '/');
+assert.strictEqual(anchors[1].getAttribute('href'), '/app');
+assert.strictEqual(anchors[2].getAttribute('href'), '/app?activity=run');
+assert.strictEqual(anchors[3].getAttribute('href'), '/privacy');
+assert.strictEqual(anchors[4].getAttribute('href'), '#modes');
+assert.strictEqual(anchors[5].getAttribute('href'), 'https://www.jamendo.com/');
+
+console.log('ALL_JS_THEME_PROPAGATION_TESTS_PASSED');
+"""
+    res = subprocess.run(
+        ["node", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"Node theme propagation test failed:\n{res.stderr}\n{res.stdout}"
+    assert "ALL_JS_THEME_PROPAGATION_TESTS_PASSED" in res.stdout

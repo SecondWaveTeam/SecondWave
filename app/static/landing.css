@@ -1009,16 +1009,26 @@ img {
 
   .hero-title {
     order: 1;
+    text-align: center;
   }
 
   .hero-subtitle {
     order: 2;
     max-width: 58ch;
+    text-align: center;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .hero-cta-row {
     order: 3;
     margin-top: 4px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .hero-note {
+    text-align: center;
   }
 
   .hero-preview-grid {
@@ -1107,12 +1117,6 @@ img {
   .hero-cta-row {
     margin-top: 2px;
     gap: 10px 14px;
-    justify-content: center;
-    text-align: center;
-  }
-
-  .hero-note {
-    text-align: center;
   }
 
   .hero-side {

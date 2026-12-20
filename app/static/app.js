@@ -229,10 +229,35 @@
     els.btnStartIconLoader.classList.toggle("hidden", !loading);
   }
 
+  function syncInternalThemeLinks(theme) {
+    for (const anchor of document.querySelectorAll('a[href="/"], a[href^="/?"], a[href="/privacy"], a[href^="/privacy?"]')) {
+      const rawHref = anchor.getAttribute("href");
+      if (!rawHref) continue;
+      let parsed;
+      try {
+        parsed = new URL(rawHref, window.location.origin);
+      } catch (_err) {
+        continue;
+      }
+      if (parsed.origin !== window.location.origin) continue;
+      if (parsed.pathname !== "/" && parsed.pathname !== "/privacy") continue;
+      if (theme === "dark") {
+        parsed.searchParams.set("theme", "dark");
+      } else {
+        parsed.searchParams.delete("theme");
+      }
+      const nextHref = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      if (rawHref !== nextHref) {
+        anchor.setAttribute("href", nextHref);
+      }
+    }
+  }
+
   function applyTheme(nextTheme) {
     state.theme = nextTheme;
     els.root.setAttribute("data-theme-switching", "");
     els.root.setAttribute("data-theme", nextTheme);
+    syncInternalThemeLinks(nextTheme);
     if (els.metaThemeColor) {
       els.metaThemeColor.setAttribute("content", nextTheme === "dark" ? "#11100f" : "#fdfcfc");
     }
@@ -1169,6 +1194,12 @@
   syncRangeProgress(els.noiseVolume);
   syncFocusCustomChip();
   syncRunCustomChip();
+  const initialTheme = new URLSearchParams(window.location.search).get("theme") === "dark" ? "dark" : "light";
+  if (initialTheme === "dark") {
+    applyTheme("dark");
+  } else {
+    syncInternalThemeLinks("light");
+  }
   const initialActivity = getInitialActivityFromQuery();
   if (initialActivity !== "focus") {
     applyActivitySwitch(initialActivity);
