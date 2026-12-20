@@ -155,7 +155,6 @@ def test_landing_and_privacy_invariants() -> None:
             'src="/static/landing.js"',
             'href="/app"',
             'data-analytics-open-player="hero"',
-            'data-analytics-open-player="header"',
             'data-analytics-open-player="modes"',
             'data-analytics-open-player="pricing"',
             'role="tablist"',

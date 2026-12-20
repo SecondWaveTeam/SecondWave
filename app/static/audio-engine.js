@@ -29,7 +29,7 @@
       this.masterGain = null;
       this.noiseSource = null;
 
-      this.musicVolume = 0.7;
+      this.musicVolume = 0.5;
       this.noiseVolume = 0; // off by default (FR-004)
       this.currentTrack = null;
       this._buffering = false;
@@ -320,7 +320,7 @@
 
     /**
      * Synthesize timer cue inside the same AudioContext (FR-004).
-     * Gently ducks musicGain and guarantees restoration to this.musicVolume.
+     * Ducks musicGain to 20% for the full cue and restores it to this.musicVolume.
      */
     async playCue(style = "focus") {
       const ctx = await this.ensureContext();
@@ -329,24 +329,30 @@
       const now = ctx.currentTime;
       const targetVol = this._musicGainValue();
 
-      // Short, bounded ducking with guaranteed restoration
+      // Deeper, bounded ducking across the full cue with guaranteed restoration
       if (this.musicGain) {
         this.musicGain.gain.cancelScheduledValues(now);
         this.musicGain.gain.setValueAtTime(targetVol, now);
-        this.musicGain.gain.linearRampToValueAtTime(targetVol * 0.55, now + 0.05);
-        this.musicGain.gain.setValueAtTime(targetVol * 0.55, now + 0.55);
-        this.musicGain.gain.linearRampToValueAtTime(targetVol, now + 0.85);
+        this.musicGain.gain.linearRampToValueAtTime(targetVol * 0.2, now + 0.04);
+        this.musicGain.gain.setValueAtTime(targetVol * 0.2, now + 1.45);
+        this.musicGain.gain.linearRampToValueAtTime(targetVol, now + 1.80);
       }
 
       if (style === "focus") {
-        // Soft harmonic double chime for Focus
-        this._scheduleTone(ctx, { freq: 523.25, start: now + 0.03, dur: 0.28, gain: 0.22, wave: "sine" });
-        this._scheduleTone(ctx, { freq: 659.25, start: now + 0.24, dur: 0.36, gain: 0.20, wave: "sine" });
+        // Calm, clear harmonic chime sequence for Focus (C5 -> E5 -> G5 -> C6)
+        this._scheduleTone(ctx, { freq: 523.25, start: now + 0.04, dur: 0.34, gain: 0.44, wave: "sine" });
+        this._scheduleTone(ctx, { freq: 659.25, start: now + 0.26, dur: 0.34, gain: 0.42, wave: "sine" });
+        this._scheduleTone(ctx, { freq: 783.99, start: now + 0.48, dur: 0.38, gain: 0.44, wave: "sine" });
+        this._scheduleTone(ctx, { freq: 1046.5, start: now + 0.74, dur: 0.62, gain: 0.50, wave: "sine" });
       } else {
-        // Distinct 3-pulse cue for Gym / Run (clearly audible over energetic tracks)
-        this._scheduleTone(ctx, { freq: 880, start: now + 0.02, dur: 0.14, gain: 0.32, wave: "triangle" });
-        this._scheduleTone(ctx, { freq: 880, start: now + 0.20, dur: 0.14, gain: 0.32, wave: "triangle" });
-        this._scheduleTone(ctx, { freq: 1174.66, start: now + 0.38, dur: 0.24, gain: 0.36, wave: "triangle" });
+        // Unmistakable rhythmic 2-phrase cadence for Gym / Run
+        this._scheduleTone(ctx, { freq: 880, start: now + 0.02, dur: 0.14, gain: 0.58, wave: "triangle" });
+        this._scheduleTone(ctx, { freq: 880, start: now + 0.20, dur: 0.14, gain: 0.58, wave: "triangle" });
+        this._scheduleTone(ctx, { freq: 1174.66, start: now + 0.38, dur: 0.22, gain: 0.64, wave: "triangle" });
+
+        this._scheduleTone(ctx, { freq: 880, start: now + 0.76, dur: 0.14, gain: 0.60, wave: "triangle" });
+        this._scheduleTone(ctx, { freq: 880, start: now + 0.94, dur: 0.14, gain: 0.60, wave: "triangle" });
+        this._scheduleTone(ctx, { freq: 1318.51, start: now + 1.12, dur: 0.34, gain: 0.68, wave: "triangle" });
       }
     }
 

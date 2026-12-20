@@ -1093,6 +1093,12 @@ img {
   .hero-cta-row {
     margin-top: 2px;
     gap: 10px 14px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .hero-note {
+    text-align: center;
   }
 
   .hero-side {
@@ -1181,6 +1187,23 @@ img {
     border-top: 1px solid var(--sw-border);
   }
 
+  .pricing-row {
+    text-align: center;
+  }
+
+  .pricing-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .pricing-body .section-heading,
+  .pricing-text {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
   .faq-item summary {
     font-size: 16px;
     gap: 16px;
@@ -1192,6 +1215,24 @@ img {
 
   .footer-inner {
     padding: 24px 16px;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .footer-brand-col,
+  .footer-links-col {
+    align-items: center;
+    text-align: center;
+  }
+
+  .footer-feedback {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .footer-links {
+    justify-content: center;
   }
 
   .footer-links a {
