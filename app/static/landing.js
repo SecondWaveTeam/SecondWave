@@ -382,12 +382,10 @@
     completeMessage = "",
     initialDurationSec = 0,
     clockEl,
-    phaseEl,
     toggleBtn,
     resetBtn,
     cueBtn,
     statusEl,
-    renderPhase,
   }) => {
     const state = {
       phase: phases ? phases[0] : null,
@@ -401,9 +399,6 @@
     };
 
     const render = () => {
-      if (phaseEl && renderPhase) {
-        phaseEl.textContent = renderPhase(state, phaseEl);
-      }
       if (clockEl) {
         clockEl.textContent = formatClock(state.remainingSec);
         if (mode === "single") {
@@ -427,7 +422,8 @@
       void previewAudio.playCue(cueStyle).then((ok) => {
         if (token !== state.cueToken) return;
         if (!ok) {
-          setStatus(statusEl, message ? `${message} ${AUDIO_UNAVAILABLE_MSG}` : AUDIO_UNAVAILABLE_MSG);
+          const sep = message && !message.endsWith(".") ? ". " : " ";
+          setStatus(statusEl, message ? `${message}${sep}${AUDIO_UNAVAILABLE_MSG}` : AUDIO_UNAVAILABLE_MSG);
         } else if (!message) {
           setStatus(statusEl, "");
         }
@@ -549,14 +545,12 @@
     cueStyle: "focus",
     phases: ["work", "break"],
     getPhaseSeconds: (phase) => (phase === "work" ? focusConfig.workMin : focusConfig.breakMin) * 60,
-    getTransitionMessage: (phase) => (phase === "work" ? "Перерыв окончен — снова работа." : "Время перерыва."),
+    getTransitionMessage: (phase) => (phase === "work" ? "Сейчас: работа" : "Сейчас: перерыв"),
     clockEl: document.getElementById("preview-focus-clock"),
-    phaseEl: document.getElementById("preview-focus-phase"),
     toggleBtn: document.getElementById("preview-focus-toggle"),
     resetBtn: document.getElementById("preview-focus-reset"),
     cueBtn: document.getElementById("preview-focus-cue"),
     statusEl: focusStatusEl,
-    renderPhase: (state) => (state.phase === "work" ? "Работа" : "Перерыв"),
   });
 
   let noiseUiRequestId = 0;
@@ -676,17 +670,12 @@
     mode: "single",
     cueStyle: "gym",
     initialDurationSec: 90,
-    completeMessage: "Отдых завершён.",
+    completeMessage: "Отдых завершён",
     clockEl: document.getElementById("preview-gym-clock"),
-    phaseEl: document.getElementById("preview-gym-phase"),
     toggleBtn: document.getElementById("preview-gym-toggle"),
     resetBtn: document.getElementById("preview-gym-reset"),
     cueBtn: document.getElementById("preview-gym-cue"),
     statusEl: document.getElementById("preview-gym-status"),
-    renderPhase: (state, el) => {
-      el.classList.toggle("is-complete", state.completed);
-      return state.completed ? "Отдых завершён" : "Отдых";
-    },
   });
 
   const setActiveButton = (buttons, activeBtn) => {
@@ -714,14 +703,12 @@
     cueStyle: "run",
     phases: ["run", "walk"],
     getPhaseSeconds: (phase) => (phase === "run" ? runConfig.runMin : runConfig.walkMin) * 60,
-    getTransitionMessage: (phase) => (phase === "run" ? "Смена фазы: Бег." : "Смена фазы: Шаг."),
+    getTransitionMessage: (phase) => (phase === "run" ? "Сейчас: бег" : "Сейчас: шаг"),
     clockEl: document.getElementById("preview-run-clock"),
-    phaseEl: document.getElementById("preview-run-phase"),
     toggleBtn: document.getElementById("preview-run-toggle"),
     resetBtn: document.getElementById("preview-run-reset"),
     cueBtn: document.getElementById("preview-run-cue"),
     statusEl: document.getElementById("preview-run-status"),
-    renderPhase: (state) => (state.phase === "run" ? "Бег" : "Шаг"),
   });
 
   for (const btn of runBpmBtns) {
@@ -729,7 +716,7 @@
       setActiveButton(runBpmBtns, btn);
       const label = btn.getAttribute("data-bpm-label") || "";
       if (runBpmNoteEl && label) {
-        runBpmNoteEl.textContent = `Ориентир темпа из каталога Audius: ${label}.`;
+        runBpmNoteEl.textContent = `Ориентир темпа: ${label}.`;
       }
     });
   }

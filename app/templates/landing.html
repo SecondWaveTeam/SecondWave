@@ -115,7 +115,7 @@
                     data-dark="/static/assets/screen-focus-desktop-dark.png"
                     width="1280"
                     height="800"
-                    alt="Интерфейс плеера Second Wave в режиме «Фокус»: поток Jamendo с указанием автора и лицензии, встроенный таймер циклов и коричневый шум"
+                    alt="Интерфейс плеера Second Wave в режиме «Фокус»: музыкальный поток, встроенный таймер циклов и коричневый шум"
                   />
                 </picture>
               </figure>
@@ -148,7 +148,7 @@
               <figcaption class="quote-source">Фокус, перевод отзыва в App Store</figcaption>
             </figure>
             <figure class="quote-cell">
-              <blockquote class="quote-text">«Несколько плейлистов с подписью 160–180 ударов в минуту (BPM) на деле полны треков по 130 BPM.»</blockquote>
+              <blockquote class="quote-text">«Несколько плейлистов с подписью 160–180 ударов в минуту на деле полны треков по 130.»</blockquote>
               <figcaption class="quote-source">Бег, перевод отзыва на Reddit</figcaption>
             </figure>
             <figure class="quote-cell">
@@ -170,11 +170,11 @@
             </div>
             <div class="step-item">
               <h3 class="step-title">Включите поток</h3>
-              <p class="step-desc">Открытые каталоги подбирают музыку под характер занятия без рекламы и подписки.</p>
+              <p class="step-desc">Сервис сразу включает музыку под характер занятия без рекламы и подписки.</p>
             </div>
             <div class="step-item">
               <h3 class="step-title">Запустите таймер в той же вкладке</h3>
-              <p class="step-desc">Сигналы звучат поверх музыки в одном аудиоканале и не ставят трек на паузу.</p>
+              <p class="step-desc">Сигналы звучат поверх музыки и не ставят трек на паузу.</p>
             </div>
           </div>
         </div>
@@ -230,7 +230,6 @@
               <div class="preview-card" data-preview-card="focus">
                 <div class="preview-top">
                   <span class="preview-eyebrow">Интерактивное превью</span>
-                  <span class="preview-phase" id="preview-focus-phase">Работа</span>
                 </div>
 
                 <div class="preview-clock font-mono-num" id="preview-focus-clock" aria-live="off">25:00</div>
@@ -283,12 +282,12 @@
                 <p class="preview-status hidden" id="preview-focus-status" role="status"></p>
               </div>
               <div class="mode-info">
-                <h3 class="mode-title">Фокус</h3>
-                <p class="mode-desc">Инструментальная музыка без вокала из каталога Jamendo, чтобы ничего не отвлекало от учёбы, текста или кода.</p>
+                <h3 class="mode-title">Музыка без слов и циклы работы</h3>
+                <p class="mode-desc">Музыка без вокала — не отвлекает от учёбы, текста или кода.</p>
                 <ul class="mode-points">
                   <li>Циклы работы и перерыва: 25/5, 50/10 или два своих интервала</li>
                   <li>Опциональный коричневый шум с отдельной громкостью</li>
-                  <li>Указание автора, лицензии и прямая ссылка на каждый трек</li>
+                  <li>Автор и ссылка на каждый трек всегда под рукой</li>
                 </ul>
                 <a href="/app?activity=focus" class="btn-primary-pill btn-sm mode-cta sw-press" data-analytics-open-player="modes">Открыть «Фокус»</a>
               </div>
@@ -304,7 +303,6 @@
               <div class="preview-card" data-preview-card="gym">
                 <div class="preview-top">
                   <span class="preview-eyebrow">Интерактивное превью</span>
-                  <span class="preview-phase" id="preview-gym-phase">Отдых</span>
                 </div>
 
                 <div class="preview-clock font-mono-num" id="preview-gym-clock" aria-live="off">01:30</div>
@@ -327,8 +325,8 @@
                 <p class="preview-status hidden" id="preview-gym-status" role="status"></p>
               </div>
               <div class="mode-info">
-                <h3 class="mode-title">Зал</h3>
-                <p class="mode-desc">Энергичный поток из каталога Audius и быстрый отсчёт отдыха между подходами без сторонних таймеров.</p>
+                <h3 class="mode-title">Энергичный ритм и отдых между подходами</h3>
+                <p class="mode-desc">Энергичная музыка и быстрый отсчёт отдыха между подходами без отдельного таймера.</p>
                 <ul class="mode-points">
                   <li>Запуск отдыха в одно нажатие: 60, 90 или 120 секунд</li>
                   <li>Отчётливый сигнал звучит поверх музыки без падения громкости</li>
@@ -348,19 +346,18 @@
               <div class="preview-card" data-preview-card="run">
                 <div class="preview-top">
                   <span class="preview-eyebrow">Интерактивное превью</span>
-                  <span class="preview-phase" id="preview-run-phase">Бег</span>
                 </div>
 
                 <div class="preview-clock font-mono-num" id="preview-run-clock" aria-live="off">03:00</div>
 
                 <div class="preview-section">
                   <span class="preview-label">Ориентир темпа</span>
-                  <div class="preview-pills" role="group" aria-label="Диапазон темпа BPM">
-                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-bpm="easy" data-bpm-label="145–160 BPM" aria-pressed="false">145–160</button>
-                    <button type="button" class="preview-pill font-mono-num active sw-press" data-run-bpm="medium" data-bpm-label="160–175 BPM" aria-pressed="true">160–175</button>
-                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-bpm="fast" data-bpm-label="175–190+ BPM" aria-pressed="false">175–190+</button>
+                  <div class="preview-pills" role="group" aria-label="Диапазон темпа">
+                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-bpm="easy" data-bpm-label="145–160 ударов в минуту" aria-pressed="false">145–160</button>
+                    <button type="button" class="preview-pill font-mono-num active sw-press" data-run-bpm="medium" data-bpm-label="160–175 ударов в минуту" aria-pressed="true">160–175</button>
+                    <button type="button" class="preview-pill font-mono-num sw-press" data-run-bpm="fast" data-bpm-label="175–190+ ударов в минуту" aria-pressed="false">175–190+</button>
                   </div>
-                  <p class="preview-note" id="preview-run-bpm-note">Ориентир темпа из каталога Audius: 160–175 BPM.</p>
+                  <p class="preview-note" id="preview-run-bpm-note">Ориентир темпа: 160–175 ударов в минуту.</p>
                 </div>
 
                 <div class="preview-section">
@@ -381,11 +378,11 @@
                 <p class="preview-status hidden" id="preview-run-status" role="status"></p>
               </div>
               <div class="mode-info">
-                <h3 class="mode-title">Бег</h3>
-                <p class="mode-desc">Выбор ориентира темпа из каталога Audius и чередование отрезков бега и шага в одном окне.</p>
+                <h3 class="mode-title">Темп под шаг и смена интервалов</h3>
+                <p class="mode-desc">Подбор темпа под шаг и чередование отрезков бега и ходьбы в одном окне.</p>
                 <ul class="mode-points">
-                  <li>Три диапазона темпа: 145–160, 160–175 и 175–190+ ударов в минуту (BPM)</li>
-                  <li>Интервалы «бег / шаг»: 1/1, 3/1, 5/1 мин или два своих числа</li>
+                  <li>Три диапазона темпа: 145–160, 160–175 и 175–190+ ударов в минуту</li>
+                  <li>Интервалы «бег / шаг»: 1/1, 3/1, 5/1 мин или свои значения</li>
                   <li>Общий таймер пробежки и сигнал смены фазы поверх трека</li>
                 </ul>
                 <a href="/app?activity=run" class="btn-primary-pill btn-sm mode-cta sw-press" data-analytics-open-player="modes">Открыть «Бег»</a>
@@ -429,7 +426,7 @@
             </div>
             <div class="pricing-body">
               <h2 class="section-heading">Бесплатно, без подписки и рекламы</h2>
-              <p class="pricing-text">Музыка приходит из открытых каталогов Jamendo (режим «Фокус») и Audius («Зал» и «Бег»). В плеере всегда видны исполнитель, название и кликабельная ссылка на страницу трека. Регистрации, личных профилей и базы данных в сервисе нет.</p>
+              <p class="pricing-text">Музыка приходит из открытых каталогов. В плеере всегда видны исполнитель, название и ссылка на страницу трека. Регистрации и личных профилей нет.</p>
               <a href="/app" class="btn-primary-pill sw-press" data-analytics-open-player="pricing">Запустить сессию</a>
             </div>
           </div>
@@ -447,7 +444,7 @@
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
               <div class="faq-body">
-                <p>«Фокус» — инструментальная музыка без вокала, циклы работы и перерыва, опциональный коричневый шум. «Зал» — энергичная музыка и таймер отдыха 60, 90 или 120 секунд в одно нажатие. «Бег» — выбор диапазона музыкального темпа (145–160, 160–175, 175–190+ ударов в минуту (BPM)) и интервалы «бег / шаг». Диапазон темпа берётся из каталога.</p>
+                <p>«Фокус» — инструментальная музыка без вокала, циклы работы и перерыва, опциональный коричневый шум. «Зал» — энергичная музыка и таймер отдыха 60, 90 или 120 секунд в одно нажатие. «Бег» — выбор диапазона музыкального темпа (145–160, 160–175, 175–190+ ударов в минуту) и интервалы «бег / шаг». Ориентир темпа берётся из доступной разметки.</p>
               </div>
             </details>
 
@@ -467,7 +464,7 @@
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
               <div class="faq-body">
-                <p>Пока играет музыка или фоновый шум, сигнал идёт в том же аудиоканале. На паузе браузер может усыпить вкладку, поэтому запрашивается удержание экрана активным (Wake Lock).</p>
+                <p>Пока играет музыка или фоновый шум, сигнал идёт поверх звука. На паузе браузер может усыпить вкладку, поэтому экран не гаснет, пока открыта сессия.</p>
               </div>
             </details>
 
@@ -487,7 +484,7 @@
                 <span class="faq-icon" aria-hidden="true"></span>
               </summary>
               <div class="faq-body">
-                <p>Нет. Подбор работает по предсказуемым фильтрам каталога и настройкам режима, а не по личному вкусу или истории слушателя. Неподходящий трек можно сразу пропустить.</p>
+                <p>Нет. Подбор работает по простым фильтрам и настройкам режима, а не по личному вкусу или истории слушателя. Неподходящий трек можно сразу пропустить.</p>
               </div>
             </details>
 

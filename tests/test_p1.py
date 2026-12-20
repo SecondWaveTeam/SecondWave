@@ -196,16 +196,37 @@ def test_landing_and_privacy_invariants() -> None:
         ):
             assert marker in html, f"Missing landing marker: {marker}"
 
-        # Each mode preview exposes a single polite live region (status), not phase + status
+        # Each mode preview omits duplicate phase badges and exposes a single status live region
         for mode in ("focus", "gym", "run"):
-            assert f'id="preview-{mode}-phase">' in html
-            assert f'id="preview-{mode}-phase" aria-live=' not in html
+            assert f'id="preview-{mode}-phase"' not in html
             assert f'id="preview-{mode}-status" role="status"' in html
 
-        # CSS invariants: >=16px inputs (no iOS zoom), flattened mode preview, no redundant hero-side rule
+        # Distinct value-led mode headlines (no duplicate tab titles)
+        for title in (
+            "Музыка без слов и циклы работы",
+            "Энергичный ритм и отдых между подходами",
+            "Темп под шаг и смена интервалов",
+        ):
+            assert f'<h3 class="mode-title">{title}</h3>' in html
+
+        # Landing copy keeps Jamendo/Audius only in FAQ transparency answer and footer links
+        html_no_q4_footer = re.sub(
+            r"<details class=\"faq-item\">\s*<summary>\s*<span>Откуда музыка и сколько стоит\?</span>.*?</details>",
+            "",
+            html,
+            flags=re.S,
+        )
+        html_no_q4_footer = re.sub(r"<footer\b.*?</footer>", "", html_no_q4_footer, flags=re.S)
+        for jargon in ("Jamendo", "Audius", "BPM", "аудиоканал", "Wake Lock", "базы данных"):
+            assert jargon not in html_no_q4_footer, f"Unexpected jargon/API name on landing: {jargon}"
+        assert "Jamendo" in html and "Audius" in html
+
+        # CSS invariants: >=16px inputs, flattened mode preview, no phase badges, centered price, no redundant hero-side rule
         landing_css = (STATIC_DIR / "landing.css").read_text(encoding="utf-8")
         assert re.search(r"\.preview-input\s*\{[^}]*font-size:\s*16px", landing_css)
         assert not re.search(r"\.preview-card\s*\{[^}]*border:\s*1px", landing_css)
+        assert ".preview-phase" not in landing_css
+        assert re.search(r"\.pricing-row\s*\{[^}]*align-items:\s*center", landing_css)
         assert ".hero-side {\n    padding-top: 0;\n  }" not in landing_css
 
         assert 'data-analytics-open-player="header"' not in html
@@ -1198,9 +1219,9 @@ function createHarness(AudioCtxClass) {{
     makeEl({{ 'data-gym-sec': '120', 'aria-pressed': 'false' }}),
   ];
   const runBpmBtns = [
-    makeEl({{ 'data-run-bpm': 'easy', 'data-bpm-label': '145–160 BPM', 'aria-pressed': 'false' }}),
-    makeEl({{ 'data-run-bpm': 'medium', 'data-bpm-label': '160–175 BPM', 'aria-pressed': 'true', class: 'active' }}),
-    makeEl({{ 'data-run-bpm': 'fast', 'data-bpm-label': '175–190+ BPM', 'aria-pressed': 'false' }}),
+    makeEl({{ 'data-run-bpm': 'easy', 'data-bpm-label': '145–160 ударов в минуту', 'aria-pressed': 'false' }}),
+    makeEl({{ 'data-run-bpm': 'medium', 'data-bpm-label': '160–175 ударов в минуту', 'aria-pressed': 'true', class: 'active' }}),
+    makeEl({{ 'data-run-bpm': 'fast', 'data-bpm-label': '175–190+ ударов в минуту', 'aria-pressed': 'false' }}),
   ];
   const runIntervalBtns = [
     makeEl({{ 'data-run-interval': '1-1', 'data-run': '1', 'data-walk': '1', 'aria-pressed': 'false' }}),
@@ -1215,7 +1236,6 @@ function createHarness(AudioCtxClass) {{
       querySelectorAll: (sel) => (sel === '[role="tab"]' ? tabs : []),
     }},
     'preview-focus-clock': makeEl({{}}, '25:00'),
-    'preview-focus-phase': makeEl({{}}, 'Работа'),
     'preview-focus-toggle': makeEl({{}}, 'Старт'),
     'preview-focus-reset': makeEl({{}}, 'Сброс'),
     'preview-focus-cue': makeEl({{}}, 'Тест сигнала'),
@@ -1229,14 +1249,12 @@ function createHarness(AudioCtxClass) {{
     'preview-noise-volume': makeEl({{ value: '40' }}),
     'preview-noise-val': makeEl({{}}, '40%'),
     'preview-gym-clock': makeEl({{}}, '01:30'),
-    'preview-gym-phase': makeEl({{}}, 'Отдых'),
     'preview-gym-toggle': makeEl({{}}, 'Старт'),
     'preview-gym-reset': makeEl({{}}, 'Сброс'),
     'preview-gym-cue': makeEl({{}}, 'Тест сигнала'),
     'preview-gym-status': makeEl({{ class: 'hidden' }}),
     'preview-run-clock': makeEl({{}}, '03:00'),
-    'preview-run-phase': makeEl({{}}, 'Бег'),
-    'preview-run-bpm-note': makeEl({{}}, 'Ориентир темпа из каталога Audius: 160–175 BPM.'),
+    'preview-run-bpm-note': makeEl({{}}, 'Ориентир темпа: 160–175 ударов в минуту.'),
     'preview-run-toggle': makeEl({{}}, 'Старт'),
     'preview-run-reset': makeEl({{}}, 'Сброс'),
     'preview-run-cue': makeEl({{}}, 'Тест сигнала'),
@@ -1480,16 +1498,15 @@ function makeAudioCtxFactory({{
     // Single rollover (25m + 2s -> break 04:58)
     h.advanceMs((25 * 60 + 2) * 1000);
     await h.flushMicrotasks();
-    assert.strictEqual(h.ids['preview-focus-phase'].textContent, 'Перерыв');
     assert.strictEqual(h.ids['preview-focus-clock'].textContent, '04:58');
-    assert.strictEqual(h.ids['preview-focus-status'].textContent, 'Время перерыва.');
+    assert.strictEqual(h.ids['preview-focus-status'].textContent, 'Сейчас: перерыв');
     assert.strictEqual(ctx.oscillators.length, 4);
 
     // Multi-cycle rollover (4m58s + 25m + 3s -> break 04:57)
     h.advanceMs((4 * 60 + 58 + 25 * 60 + 3) * 1000);
     await h.flushMicrotasks();
-    assert.strictEqual(h.ids['preview-focus-phase'].textContent, 'Перерыв');
     assert.strictEqual(h.ids['preview-focus-clock'].textContent, '04:57');
+    assert.strictEqual(h.ids['preview-focus-status'].textContent, 'Сейчас: перерыв');
   }}
 
   // 2. Gym one-tap rest button (60s) immediate start, audio unlock & completion state
@@ -1509,10 +1526,8 @@ function makeAudioCtxFactory({{
     await h.flushMicrotasks();
     assert.strictEqual(h.ids['preview-gym-toggle'].textContent, 'Старт');
     assert.strictEqual(h.ids['preview-gym-clock'].textContent, '00:00');
-    assert.strictEqual(h.ids['preview-gym-phase'].textContent, 'Отдых завершён');
-    assert.strictEqual(h.ids['preview-gym-phase'].classList.contains('is-complete'), true);
     assert.strictEqual(h.ids['preview-gym-clock'].classList.contains('is-pulse'), true);
-    assert.strictEqual(h.ids['preview-gym-status'].textContent, 'Отдых завершён.');
+    assert.strictEqual(h.ids['preview-gym-status'].textContent, 'Отдых завершён');
     assert.strictEqual(factory.instances[0].oscillators.length, 3);
   }}
 
@@ -1522,15 +1537,14 @@ function makeAudioCtxFactory({{
     const h = createHarness(factory.FakeAudioCtx);
     h.tabs[2].click(); // Run tab
     h.runBpmBtns[2].click(); // fast
-    assert.strictEqual(h.ids['preview-run-bpm-note'].textContent, 'Ориентир темпа из каталога Audius: 175–190+ BPM.');
+    assert.strictEqual(h.ids['preview-run-bpm-note'].textContent, 'Ориентир темпа: 175–190+ ударов в минуту.');
     h.runIntervalBtns[2].click(); // 5/1
     assert.strictEqual(h.ids['preview-run-clock'].textContent, '05:00');
     h.ids['preview-run-toggle'].click();
     h.advanceMs((5 * 60 + 1) * 1000);
     await h.flushMicrotasks();
-    assert.strictEqual(h.ids['preview-run-phase'].textContent, 'Шаг');
     assert.strictEqual(h.ids['preview-run-clock'].textContent, '00:59');
-    assert.strictEqual(h.ids['preview-run-status'].textContent, 'Смена фазы: Шаг.');
+    assert.strictEqual(h.ids['preview-run-status'].textContent, 'Сейчас: шаг');
     assert.strictEqual(factory.instances[0].oscillators.length, 3);
   }}
 
@@ -1563,7 +1577,7 @@ function makeAudioCtxFactory({{
     await hStuck.flushMicrotasks();
     assert.strictEqual(
       hStuck.ids['preview-focus-status'].textContent,
-      'Время перерыва. Аудиосигнал недоступен в этом браузере.'
+      'Сейчас: перерыв. Аудиосигнал недоступен в этом браузере.'
     );
 
     // Failed playCue on Gym completion surfaces fallback notice

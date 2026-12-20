@@ -584,27 +584,8 @@ img {
   color: var(--sw-text-muted);
 }
 
-.preview-phase {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  background-color: var(--sw-bg);
-  border: 1px solid var(--sw-border-strong);
-  color: var(--sw-text);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.preview-phase.is-complete {
-  background-color: var(--sw-accent);
-  border-color: var(--sw-accent);
-  color: var(--sw-accent-fg);
-}
-
 .preview-clock {
-  font-size: clamp(2.75rem, 4.6vw, 3.75rem);
+  font-size: clamp(3rem, 5vw, 4.25rem);
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -634,7 +615,7 @@ img {
 }
 
 .preview-label {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--sw-text-muted);
 }
 
@@ -860,7 +841,7 @@ img {
 
 .preview-note {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--sw-text-muted);
 }
@@ -883,15 +864,17 @@ img {
 
 .mode-title {
   margin: 0;
-  font-size: 24px;
+  font-size: clamp(1.45rem, 2.1vw, 1.75rem);
   font-weight: 400;
-  letter-spacing: -0.02em;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
   color: var(--sw-text);
+  text-wrap: balance;
 }
 
 .mode-desc {
   margin: 0;
-  font-size: 15px;
+  font-size: 15.5px;
   line-height: 1.55;
   color: var(--sw-text-secondary);
   text-wrap: pretty;
@@ -907,7 +890,7 @@ img {
 .mode-points li {
   padding: 11px 0;
   border-bottom: 1px solid var(--sw-border-strong);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.45;
   color: var(--sw-text-secondary);
   text-wrap: pretty;
@@ -973,7 +956,7 @@ img {
 .pricing-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 20px 36px;
 }
 
